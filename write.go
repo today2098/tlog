@@ -1,6 +1,7 @@
 package tlog
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"log/slog"
@@ -27,7 +28,7 @@ func writeLevel(w io.Writer, l slog.Level) (int, error) {
 }
 
 func writeIndent(w io.Writer, unit string, depth int) (int, error) {
-	return w.Write([]byte(strings.Repeat(unit, depth)))
+	return io.WriteString(w, strings.Repeat(unit, depth))
 }
 
 func writeKeyOnly(w io.Writer, key, indent string, depth int) (int, error) {
@@ -42,7 +43,7 @@ func writeKeyOnly(w io.Writer, key, indent string, depth int) (int, error) {
 	}
 	n += m
 
-	m, err = w.Write([]byte(":\n"))
+	m, err = io.WriteString(w, ":\n")
 	return n + m, err
 }
 
@@ -58,17 +59,17 @@ func writeToLine(w io.Writer, key, value, indent string, depth int) (int, error)
 	}
 	n += m
 
-	if m, err = w.Write([]byte(": ")); err != nil {
+	if m, err = io.WriteString(w, ": "); err != nil {
 		return 0, err
 	}
 	n += m
 
-	if m, err = w.Write([]byte(value)); err != nil {
+	if m, err = io.WriteString(w, value); err != nil {
 		return 0, err
 	}
 	n += m
 
-	m, err = w.Write([]byte("\n"))
+	m, err = io.WriteString(w, "\n")
 	return n + m, err
 }
 
@@ -78,7 +79,7 @@ func writeToMultiLine(w io.Writer, key, value, indent string, depth int) (int, e
 		return 0, err
 	}
 
-	var b strings.Builder
+	var b bytes.Buffer
 	if _, err := writeIndent(&b, indent, depth+1); err != nil {
 		return 0, err
 	}
@@ -91,15 +92,14 @@ func writeToMultiLine(w io.Writer, key, value, indent string, depth int) (int, e
 		return 0, err
 	}
 
-	prefix := []byte(b.String())
 	for line := range strings.SplitAfterSeq(value, "\n") {
-		m, err := w.Write(prefix)
+		m, err := w.Write(b.Bytes())
 		if err != nil {
 			return 0, err
 		}
 		n += m
 
-		if m, err = w.Write([]byte(line)); err != nil {
+		if m, err = io.WriteString(w, line); err != nil {
 			return 0, err
 		}
 		n += m
@@ -108,7 +108,7 @@ func writeToMultiLine(w io.Writer, key, value, indent string, depth int) (int, e
 			continue
 		}
 
-		if m, err = w.Write([]byte("\n")); err != nil {
+		if m, err = io.WriteString(w, "\n"); err != nil {
 			return 0, err
 		}
 		n += m

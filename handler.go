@@ -124,19 +124,21 @@ func (h *Handler) Handle(_ context.Context, r slog.Record) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	return h.handle(r)
+	if err := h.handle(h.out, r); err != nil {
+		return err
+	}
+
+	return h.out.Flush()
 }
 
-func (h *Handler) handle(r slog.Record) error {
-	w := h.out
-
+func (h *Handler) handle(w io.Writer, r slog.Record) error {
 	// Timestamp
 	if !r.Time.IsZero() {
 		if _, err := colorTimestamp.Fprint(w, r.Time.Format(h.timeLayout)); err != nil {
 			return err
 		}
 
-		if _, err := w.WriteRune(' '); err != nil {
+		if _, err := io.WriteString(w, " "); err != nil {
 			return err
 		}
 	}
@@ -148,7 +150,7 @@ func (h *Handler) handle(r slog.Record) error {
 			return err
 		}
 
-		if _, err := w.WriteRune(' '); err != nil {
+		if _, err := io.WriteString(w, " "); err != nil {
 			return err
 		}
 	}
@@ -158,16 +160,16 @@ func (h *Handler) handle(r slog.Record) error {
 		return err
 	}
 
-	if _, err := w.WriteRune(' '); err != nil {
+	if _, err := io.WriteString(w, " "); err != nil {
 		return err
 	}
 
 	// Message
-	if _, err := w.WriteString(r.Message); err != nil {
+	if _, err := io.WriteString(w, r.Message); err != nil {
 		return err
 	}
 
-	if _, err := w.WriteRune('\n'); err != nil {
+	if _, err := io.WriteString(w, "\n"); err != nil {
 		return err
 	}
 
@@ -178,7 +180,7 @@ func (h *Handler) handle(r slog.Record) error {
 
 	// Attributes
 	if r.NumAttrs() == 0 {
-		return w.Flush()
+		return nil
 	}
 
 	offset := h.nGroups
@@ -197,9 +199,6 @@ func (h *Handler) handle(r slog.Record) error {
 		}
 		return true
 	})
-	if writeAttrErr != nil {
-		return writeAttrErr
-	}
 
-	return w.Flush()
+	return writeAttrErr
 }
