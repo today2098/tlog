@@ -199,7 +199,7 @@ func Test_writeToLine(t *testing.T) {
 		name string // description of this test case
 		// Named input parameters for target function.
 		key        string
-		value      any
+		value      string
 		indentUnit string
 		depth      int
 		want       string
@@ -230,61 +230,6 @@ func Test_writeToLine(t *testing.T) {
 			indentUnit: " ",
 			depth:      10,
 			want:       "          k: v\n",
-			wantErr:    false,
-		},
-		{
-			name:       "Nil value",
-			key:        "k",
-			value:      nil,
-			indentUnit: "  ",
-			depth:      1,
-			want:       "  k: <nil>\n",
-			wantErr:    false,
-		},
-		{
-			name:       "Bool value",
-			key:        "k",
-			value:      true,
-			indentUnit: "  ",
-			depth:      1,
-			want:       "  k: true\n",
-			wantErr:    false,
-		},
-		{
-			name:       "Int value",
-			key:        "k",
-			value:      int(3),
-			indentUnit: "  ",
-			depth:      1,
-			want:       "  k: 3\n",
-			wantErr:    false,
-		},
-		{
-			name:       "Float64 value",
-			key:        "k",
-			value:      float64(3.14),
-			indentUnit: "  ",
-			depth:      1,
-			want:       "  k: 3.14\n",
-			wantErr:    false,
-		},
-		{
-			name: "Struct value",
-			key:  "k",
-			value: struct {
-				A string
-				B int
-				C time.Time
-				D []any
-			}{
-				A: "Time is money.",
-				B: 0,
-				C: time.Date(2006, time.January, 2, 15, 4, 5, 0, time.UTC),
-				D: []any{"abc", 3, 3.14},
-			},
-			indentUnit: "  ",
-			depth:      1,
-			want:       "  k: {A:Time is money. B:0 C:2006-01-02 15:04:05 +0000 UTC D:[abc 3 3.14]}\n",
 			wantErr:    false,
 		},
 	}
@@ -497,6 +442,23 @@ func Test_writeAttr(t *testing.T) {
 			want: `  k:
     A: a
     B: 3
+`,
+			wantErr: false,
+		},
+		{
+			name: "Multi-line Any attribute",
+			attr: slog.Any("k", struct {
+				A string
+				B int
+			}{
+				A: "line1\nline2",
+				B: 3,
+			}),
+			indentUnit: "  ",
+			depth:      1,
+			want: `  k:
+    | {A:line1
+    | line2 B:3}
 `,
 			wantErr: false,
 		},

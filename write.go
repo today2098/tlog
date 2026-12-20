@@ -42,11 +42,11 @@ func writeKeyOnly(w io.Writer, key, indent string, depth int) (int, error) {
 	}
 	n += m
 
-	m, err = fmt.Fprintf(w, ":\n")
+	m, err = w.Write([]byte(":\n"))
 	return n + m, err
 }
 
-func writeToLine(w io.Writer, key string, value any, indent string, depth int) (int, error) {
+func writeToLine(w io.Writer, key, value, indent string, depth int) (int, error) {
 	n, err := writeIndent(w, indent, depth)
 	if err != nil {
 		return 0, err
@@ -58,7 +58,17 @@ func writeToLine(w io.Writer, key string, value any, indent string, depth int) (
 	}
 	n += m
 
-	m, err = fmt.Fprintf(w, ": %+v\n", value)
+	if m, err = w.Write([]byte(": ")); err != nil {
+		return 0, err
+	}
+	n += m
+
+	if m, err = w.Write([]byte(value)); err != nil {
+		return 0, err
+	}
+	n += m
+
+	m, err = w.Write([]byte("\n"))
 	return n + m, err
 }
 
@@ -123,7 +133,7 @@ func writeKeyAndAnyValue(w io.Writer, key string, value any, indent string, dept
 	case error:
 		return writeKeyAndStringValue(w, key, v.Error(), indent, depth)
 	default:
-		return writeToLine(w, key, v, indent, depth)
+		return writeKeyAndStringValue(w, key, fmt.Sprintf("%+v", v), indent, depth)
 	}
 }
 
