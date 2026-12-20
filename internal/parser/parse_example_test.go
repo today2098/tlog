@@ -1,4 +1,4 @@
-package tlog_test
+package parser_test
 
 import (
 	"bytes"
@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/today2098/tlog"
+	"github.com/today2098/tlog/internal/parser"
 )
 
 func ExampleParse() {
@@ -22,7 +22,7 @@ func ExampleParse() {
 2006-01-02T15:04:07Z07:00 [ERROR] Failed to start service
 `
 
-	parsed, err := tlog.Parse(strings.NewReader(logs))
+	parsed, err := parser.Parse(strings.NewReader(logs))
 	if err != nil {
 		panic(err)
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/today2098/tlog"
+	"github.com/today2098/tlog/internal/parser"
 )
 
 func TestHandler_Slogtest(t *testing.T) {
@@ -33,20 +34,20 @@ func TestHandler_Slogtest(t *testing.T) {
 
 					t.Logf("Actual written:\n%s\n", buf.String())
 
-					parsed, err := tlog.Parse(buf)
+					parsed, err := parser.Parse(buf)
 					require.NoError(t, err)
 					require.NotEmpty(t, parsed)
 
-					prefix, ok := parsed[0][tlog.KeyPrefix]
+					prefix, ok := parsed[0][parser.KeyPrefix]
 					if ok {
 						parsed[0][slog.TimeKey] = prefix
-						delete(parsed[0], tlog.KeyPrefix)
+						delete(parsed[0], parser.KeyPrefix)
 					}
 
-					attrs, ok := parsed[0][tlog.KeyAttrs]
+					attrs, ok := parsed[0][parser.KeyAttrs]
 					if ok {
 						require.IsType(t, map[string]any{}, attrs)
-						delete(parsed[0], tlog.KeyAttrs)
+						delete(parsed[0], parser.KeyAttrs)
 						maps.Copy(parsed[0], attrs.(map[string]any))
 					}
 
