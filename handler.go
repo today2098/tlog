@@ -29,6 +29,7 @@ type Handler struct {
 	nGroups      int
 	groups       []string
 	mu           *sync.Mutex
+	w            io.Writer
 	out          *bufio.Writer
 }
 
@@ -49,6 +50,7 @@ func NewHandler(w io.Writer, opts ...HandlerOption) *Handler {
 		nGroups:      0,
 		groups:       make([]string, 0),
 		mu:           &sync.Mutex{},
+		w:            w,
 		out:          bufio.NewWriter(w),
 	}
 
@@ -70,6 +72,7 @@ func (h *Handler) clone() *Handler {
 		nGroups:      h.nGroups,
 		groups:       slices.Clip(h.groups),
 		mu:           h.mu,
+		w:            h.w,
 		out:          h.out,
 	}
 }
@@ -135,10 +138,16 @@ func (h *Handler) Handle(_ context.Context, r slog.Record) error {
 	defer h.mu.Unlock()
 
 	if err := h.handle(h.out, r); err != nil {
+		h.out.Reset(h.w)
 		return err
 	}
 
-	return h.out.Flush()
+	if err := h.out.Flush(); err != nil {
+		h.out.Reset(h.w)
+		return err
+	}
+
+	return nil
 }
 
 func (h *Handler) handle(w io.Writer, r slog.Record) error {
