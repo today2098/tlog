@@ -81,20 +81,30 @@ func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	}
 
 	h2 := h.clone()
-	buf := bytes.NewBuffer(h2.preformatted)
 
-	for _, group := range h2.groups {
-		if _, err := writeKeyOnly(buf, group, h2.indentUnit, h2.nGroups+1); err != nil {
-			_, _ = writeError(buf, err, h2.indentUnit, h2.nGroups+1)
-			break
+	seen := false
+	preWrite := func(w io.Writer) (int, error) {
+		if seen {
+			return 0, nil
 		}
-		h2.nGroups++
-	}
-	h2.groups = slices.Clip(h2.groups[:0])
+		seen = true
 
+		for _, group := range h2.groups {
+			if _, err := writeKeyOnly(w, group, h2.indentUnit, h2.nGroups+1); err != nil {
+				return 0, err
+			}
+			h2.nGroups++
+		}
+
+		h2.groups = slices.Clip(h2.groups[:0])
+		return 0, nil
+	}
+
+	buf := bytes.NewBuffer(h2.preformatted)
+	depth := h2.nGroups + len(h2.groups) + 1
 	for _, attr := range attrs {
-		if _, err := writeAttr(buf, attr, h2.indentUnit, h2.nGroups+1); err != nil {
-			_, _ = writeError(buf, err, h2.indentUnit, h2.nGroups+1)
+		if _, err := writeAttr(buf, attr, h2.indentUnit, depth, preWrite); err != nil {
+			_, _ = writeError(buf, err, h2.indentUnit, depth)
 			break
 		}
 	}
@@ -183,17 +193,29 @@ func (h *Handler) handle(w io.Writer, r slog.Record) error {
 		return nil
 	}
 
-	offset := h.nGroups
-	for _, group := range h.groups {
-		if _, err := writeKeyOnly(w, group, h.indentUnit, offset+1); err != nil {
-			return err
+	seen := false
+	preWrite := func(w io.Writer) (int, error) {
+		if seen {
+			return 0, nil
 		}
-		offset++
+		seen = true
+
+		n := 0
+		for i, group := range h.groups {
+			m, err := writeKeyOnly(w, group, h.indentUnit, h.nGroups+i+1)
+			if err != nil {
+				return 0, err
+			}
+			n += m
+		}
+
+		return n, nil
 	}
 
 	var writeAttrErr error
+	depth := h.nGroups + len(h.groups) + 1
 	r.Attrs(func(a slog.Attr) bool {
-		if _, err := writeAttr(w, a, h.indentUnit, offset+1); err != nil {
+		if _, err := writeAttr(w, a, h.indentUnit, depth, preWrite); err != nil {
 			writeAttrErr = err
 			return false
 		}

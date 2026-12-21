@@ -3,6 +3,7 @@ package tlog
 import (
 	"bytes"
 	"errors"
+	"io"
 	"log/slog"
 	"testing"
 	"time"
@@ -476,7 +477,7 @@ func Test_writeAttr(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
 
-			got, gotErr := writeAttr(&buf, tt.attr, tt.indentUnit, tt.depth)
+			got, gotErr := writeAttr(&buf, tt.attr, tt.indentUnit, tt.depth, func(w io.Writer) (int, error) { return 0, nil })
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)

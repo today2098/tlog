@@ -137,7 +137,7 @@ func writeKeyAndAnyValue(w io.Writer, key string, value any, indent string, dept
 	}
 }
 
-func writeAttr(w io.Writer, attr slog.Attr, indent string, depth int) (int, error) {
+func writeAttr(w io.Writer, attr slog.Attr, indent string, depth int, preWrite func(w io.Writer) (int, error)) (int, error) {
 	attr.Value = attr.Value.Resolve()
 
 	if attr.Equal(slog.Attr{}) {
@@ -151,19 +151,31 @@ func writeAttr(w io.Writer, attr slog.Attr, indent string, depth int) (int, erro
 			return 0, nil
 		}
 
-		n := 0
 		offset := 0
 		if attr.Key != "" {
-			m, err := writeKeyOnly(w, attr.Key, indent, depth)
-			if err != nil {
-				return 0, err
+			seen := false
+			parent := preWrite
+			preWrite = func(w io.Writer) (int, error) {
+				if seen {
+					return 0, nil
+				}
+				seen = true
+
+				n, err := parent(w)
+				if err != nil {
+					return 0, err
+				}
+
+				m, err := writeKeyOnly(w, attr.Key, indent, depth)
+				return n + m, err
 			}
-			n += m
-			offset++
+
+			offset = 1
 		}
 
+		n := 0
 		for _, a := range attrs {
-			m, err := writeAttr(w, a, indent, depth+offset)
+			m, err := writeAttr(w, a, indent, depth+offset, preWrite)
 			if err != nil {
 				return 0, err
 			}
@@ -172,9 +184,21 @@ func writeAttr(w io.Writer, attr slog.Attr, indent string, depth int) (int, erro
 
 		return n, nil
 	case slog.KindString:
-		return writeKeyAndStringValue(w, attr.Key, attr.Value.String(), indent, depth)
+		n, err := preWrite(w)
+		if err != nil {
+			return 0, err
+		}
+
+		m, err := writeKeyAndStringValue(w, attr.Key, attr.Value.String(), indent, depth)
+		return n + m, err
 	default:
-		return writeKeyAndAnyValue(w, attr.Key, attr.Value.Any(), indent, depth)
+		n, err := preWrite(w)
+		if err != nil {
+			return 0, err
+		}
+
+		m, err := writeKeyAndAnyValue(w, attr.Key, attr.Value.Any(), indent, depth)
+		return n + m, err
 	}
 }
 
