@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+const defaultLevel = slog.LevelInfo
+
 // Handler is a [slog.Handler] that writes [slog.Record] to an [io.Writer] as human-readable text,
 // indenting attributes according to the nesting depth of their groups.
 //
@@ -41,7 +43,7 @@ type HandlerOption func(*Handler)
 // NewHandler creates a [Handler] that writes to w with the given [HandlerOption].
 func NewHandler(w io.Writer, opts ...HandlerOption) *Handler {
 	h := &Handler{
-		level:        slog.LevelInfo,
+		level:        defaultLevel,
 		timeLayout:   time.RFC3339,
 		addSource:    false,
 		indentUnit:   "  ",

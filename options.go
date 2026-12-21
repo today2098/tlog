@@ -6,9 +6,13 @@ import (
 )
 
 // WithLevel specifies the minimum record level that will be logged.
-// Default is [slog.LevelInfo].
+// If level is nil, or if WithLevel is not used, the handler uses [slog.LevelInfo].
 func WithLevel(level slog.Leveler) HandlerOption {
 	return func(h *Handler) {
+		if level == nil {
+			h.level = defaultLevel
+			return
+		}
 		h.level = level
 	}
 }
