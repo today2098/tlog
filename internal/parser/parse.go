@@ -107,7 +107,7 @@ func Parse(r io.Reader) ([]map[string]any, error) {
 			groups = groups[:len(groups)-1]
 		}
 	}
-	cleanBuffer := func() error {
+	cleanBuffer := func() {
 		switch state {
 		case stateHeader:
 			res[len(res)-1][KeyMessage] = buf.String()
@@ -116,7 +116,6 @@ func Parse(r io.Reader) ([]map[string]any, error) {
 			groups[len(groups)-1].entry[preKey] = buf.String()
 			buf.Reset()
 		}
-		return nil
 	}
 	setAttrs := func() {
 		if state != stateFirst && state != stateHeader {
@@ -132,7 +131,7 @@ func Parse(r io.Reader) ([]map[string]any, error) {
 		case state == stateFirst:
 			header, msg, err := extractHeader(line)
 			if err != nil {
-				return nil, fmt.Errorf("first line must be a valid header: %w", err)
+				return nil, fmt.Errorf("first line must be a header: %w", err)
 			}
 
 			res = append(res, header)
@@ -145,9 +144,7 @@ func Parse(r io.Reader) ([]map[string]any, error) {
 			if err := checkEmptyGroup(-1); err != nil {
 				return nil, err
 			}
-			if err := cleanBuffer(); err != nil {
-				return nil, err
-			}
+			cleanBuffer()
 			setAttrs()
 
 			header, msg, err := extractHeader(line)
@@ -162,9 +159,7 @@ func Parse(r io.Reader) ([]map[string]any, error) {
 				return nil, err
 			}
 		case reKeyOnly.MatchString(line):
-			if err := cleanBuffer(); err != nil {
-				return nil, err
-			}
+			cleanBuffer()
 
 			depth, key, err := extractKeyOnly(line)
 			if err != nil {
@@ -181,9 +176,7 @@ func Parse(r io.Reader) ([]map[string]any, error) {
 			groups = append(groups, group{depth, entry})
 			preKey = key
 		case reKeyAndValue.MatchString(line):
-			if err := cleanBuffer(); err != nil {
-				return nil, err
-			}
+			cleanBuffer()
 
 			depth, key, value, err := extractKeyAndValue(line)
 			if err != nil {
@@ -235,14 +228,11 @@ func Parse(r io.Reader) ([]map[string]any, error) {
 		return nil, err
 	}
 
-	if err := cleanBuffer(); err != nil {
-		return nil, err
-	}
-
 	if err := checkEmptyGroup(-1); err != nil {
 		return nil, err
 	}
 
+	cleanBuffer()
 	setAttrs()
 
 	return slices.Clip(res), nil

@@ -123,7 +123,7 @@ func Test_extractHeader(t *testing.T) {
 
 func Test_extractHeader_PropertyBased(t *testing.T) {
 	genPrefix := rapid.StringMatching(`([^\n]+ )?`)
-	genLevel := rapid.StringMatching(`(?:DEBUG|INFO|WARN|ERROR)(?:\+[1-9]\d*)?`)
+	genLevel := rapid.StringMatching(`(?:DEBUG|INFO|WARN|ERROR)(?:[+-][1-9]\d*)?`)
 	genMsg := rapid.StringMatching(`[^\n]*`)
 	generate := func(prefix, level, msg string) string {
 		return fmt.Sprintf("%s[%-5s] %s", prefix, level, msg)
@@ -380,7 +380,7 @@ func TestParse(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "Attributes",
+			name: "One line value",
 			r: strings.NewReader(`2006-01-02T15:04:05Z07:00 [DEBUG] message
   k: v
   k2: v2
@@ -399,7 +399,7 @@ func TestParse(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "Text attributes",
+			name: "Multiline value",
 			r: strings.NewReader(`2006-01-02T15:04:05Z07:00 [WARN+1] message
   k:
     | line1
@@ -419,12 +419,13 @@ func TestParse(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "Groups",
+			name: "Group",
 			r: strings.NewReader(`2006-01-02T15:04:05Z07:00 [INFO ] message
   g:
     k: v
     sg:
       k2: 3
+  k3: 3.14
 `),
 			want: []map[string]any{
 				{
@@ -438,6 +439,7 @@ func TestParse(t *testing.T) {
 								"k2": "3",
 							},
 						},
+						"k3": "3.14",
 					},
 				},
 			},
