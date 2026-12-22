@@ -10,7 +10,7 @@ import (
 	"github.com/fatih/color"
 )
 
-func writeLevel(w io.Writer, l slog.Level) (int, error) {
+func writeLevel(w io.Writer, l slog.Level) error {
 	var c *color.Color
 
 	switch {
@@ -24,107 +24,96 @@ func writeLevel(w io.Writer, l slog.Level) (int, error) {
 		c = colorError
 	}
 
-	return c.Fprintf(w, "[%-5s]", l)
+	_, err := c.Fprintf(w, "[%-5s]", l)
+	return err
 }
 
-func writeIndent(w io.Writer, unit string, depth int) (int, error) {
-	return io.WriteString(w, strings.Repeat(unit, depth))
+func writeIndent(w io.Writer, unit string, depth int) error {
+	for range depth {
+		if _, err := io.WriteString(w, unit); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-func writeKeyOnly(w io.Writer, key, indent string, depth int) (int, error) {
-	n, err := writeIndent(w, indent, depth)
-	if err != nil {
-		return 0, err
+func writeKeyOnly(w io.Writer, key, indent string, depth int) error {
+	if err := writeIndent(w, indent, depth); err != nil {
+		return err
 	}
 
-	m, err := colorKey.Fprint(w, key)
-	if err != nil {
-		return 0, err
+	if _, err := colorKey.Fprint(w, key); err != nil {
+		return err
 	}
-	n += m
 
-	m, err = io.WriteString(w, ":\n")
-	return n + m, err
+	_, err := io.WriteString(w, ":\n")
+	return err
 }
 
-func writeToLine(w io.Writer, key, value, indent string, depth int) (int, error) {
-	n, err := writeIndent(w, indent, depth)
-	if err != nil {
-		return 0, err
+func writeToLine(w io.Writer, key, value, indent string, depth int) error {
+	if err := writeIndent(w, indent, depth); err != nil {
+		return err
 	}
 
-	m, err := colorKey.Fprint(w, key)
-	if err != nil {
-		return 0, err
+	if _, err := colorKey.Fprint(w, key); err != nil {
+		return err
 	}
-	n += m
 
-	if m, err = io.WriteString(w, ": "); err != nil {
-		return 0, err
+	if _, err := io.WriteString(w, ": "); err != nil {
+		return err
 	}
-	n += m
 
-	if m, err = io.WriteString(w, value); err != nil {
-		return 0, err
+	if _, err := io.WriteString(w, value); err != nil {
+		return err
 	}
-	n += m
 
-	m, err = io.WriteString(w, "\n")
-	return n + m, err
+	_, err := io.WriteString(w, "\n")
+	return err
 }
 
-func writeToMultiLine(w io.Writer, key, value, indent string, depth int) (int, error) {
-	n, err := writeKeyOnly(w, key, indent, depth)
-	if err != nil {
-		return 0, err
+func writeToMultiLine(w io.Writer, key, value, indent string, depth int) error {
+	if err := writeKeyOnly(w, key, indent, depth); err != nil {
+		return err
 	}
 
 	var b bytes.Buffer
-	if _, err := writeIndent(&b, indent, depth+1); err != nil {
-		return 0, err
+	if err := writeIndent(&b, indent, depth+1); err != nil {
+		return err
 	}
 
-	if _, err = colorVerticalBar.Fprint(&b, "|"); err != nil {
-		return 0, err
+	if _, err := colorVerticalBar.Fprint(&b, "|"); err != nil {
+		return err
 	}
 
-	if _, err = b.WriteRune(' '); err != nil {
-		return 0, err
+	if _, err := b.WriteRune(' '); err != nil {
+		return err
 	}
 
-	for line := range strings.SplitAfterSeq(value, "\n") {
-		m, err := w.Write(b.Bytes())
-		if err != nil {
-			return 0, err
-		}
-		n += m
-
-		if m, err = io.WriteString(w, line); err != nil {
-			return 0, err
-		}
-		n += m
-
-		if strings.HasSuffix(line, "\n") {
-			continue
+	for line := range strings.SplitSeq(value, "\n") {
+		if _, err := w.Write(b.Bytes()); err != nil {
+			return err
 		}
 
-		if m, err = io.WriteString(w, "\n"); err != nil {
-			return 0, err
+		if _, err := io.WriteString(w, line); err != nil {
+			return err
 		}
-		n += m
+
+		if _, err := io.WriteString(w, "\n"); err != nil {
+			return err
+		}
 	}
 
-	return n, nil
+	return nil
 }
 
-func writeKeyAndStringValue(w io.Writer, key, value, indent string, depth int) (int, error) {
+func writeKeyAndStringValue(w io.Writer, key, value, indent string, depth int) error {
 	if strings.Contains(value, "\n") {
 		return writeToMultiLine(w, key, value, indent, depth)
 	}
 	return writeToLine(w, key, value, indent, depth)
 }
 
-func writeKeyAndAnyValue(w io.Writer, key string, value any, indent string, depth int) (int, error) {
+func writeKeyAndAnyValue(w io.Writer, key string, value any, indent string, depth int) error {
 	switch v := value.(type) {
 	case string:
 		return writeKeyAndStringValue(w, key, v, indent, depth)
@@ -137,76 +126,62 @@ func writeKeyAndAnyValue(w io.Writer, key string, value any, indent string, dept
 	}
 }
 
-func writeAttr(w io.Writer, attr slog.Attr, indent string, depth int, preWrite func(w io.Writer) (int, error)) (int, error) {
+func writeAttr(w io.Writer, attr slog.Attr, indent string, depth int, preWrite func(w io.Writer) error) error {
 	attr.Value = attr.Value.Resolve()
 
 	if attr.Equal(slog.Attr{}) {
-		return 0, nil
+		return nil
 	}
 
 	switch attr.Value.Kind() {
 	case slog.KindGroup:
-		attrs := attr.Value.Group()
-		if len(attrs) == 0 {
-			return 0, nil
-		}
-
 		offset := 0
 		if attr.Key != "" {
 			seen := false
 			parent := preWrite
-			preWrite = func(w io.Writer) (int, error) {
+			preWrite = func(w io.Writer) error {
 				if seen {
-					return 0, nil
+					return nil
 				}
 				seen = true
 
-				n, err := parent(w)
-				if err != nil {
-					return 0, err
+				if err := parent(w); err != nil {
+					return err
 				}
 
-				m, err := writeKeyOnly(w, attr.Key, indent, depth)
-				return n + m, err
+				return writeKeyOnly(w, attr.Key, indent, depth)
 			}
 
 			offset = 1
 		}
 
-		n := 0
-		for _, a := range attrs {
-			m, err := writeAttr(w, a, indent, depth+offset, preWrite)
-			if err != nil {
-				return 0, err
+		for _, a := range attr.Value.Group() {
+			if err := writeAttr(w, a, indent, depth+offset, preWrite); err != nil {
+				return err
 			}
-			n += m
 		}
 
-		return n, nil
+		return nil
 	case slog.KindString:
-		n, err := preWrite(w)
-		if err != nil {
-			return 0, err
+		if err := preWrite(w); err != nil {
+			return err
 		}
 
-		m, err := writeKeyAndStringValue(w, attr.Key, attr.Value.String(), indent, depth)
-		return n + m, err
+		return writeKeyAndStringValue(w, attr.Key, attr.Value.String(), indent, depth)
 	default:
-		n, err := preWrite(w)
-		if err != nil {
-			return 0, err
+		if err := preWrite(w); err != nil {
+			return err
 		}
 
-		m, err := writeKeyAndAnyValue(w, attr.Key, attr.Value.Any(), indent, depth)
-		return n + m, err
+		return writeKeyAndAnyValue(w, attr.Key, attr.Value.Any(), indent, depth)
 	}
 }
 
 const keyError = "!ERROR"
 
-func writeError(w io.Writer, e error, indent string, depth int) (int, error) {
+func writeError(w io.Writer, e error, indent string, depth int) error {
 	if e == nil {
-		return 0, nil
+		return nil
 	}
 	return writeKeyAndAnyValue(w, keyError, e, indent, depth)
 }

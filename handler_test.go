@@ -15,8 +15,7 @@ import (
 
 func TestHandler_Slogtest(t *testing.T) {
 	tests := []struct {
-		name string // description of this test case
-		// Named input parameters for receiver constructor.
+		name       string
 		newHandler func(*bytes.Buffer) func(*testing.T) slog.Handler
 		result     func(*bytes.Buffer) func(*testing.T) map[string]any
 	}{
@@ -67,74 +66,74 @@ func TestHandler_Slogtest(t *testing.T) {
 func BenchmarkHandler(b *testing.B) {
 	b.Run("slog.TextHandler", func(b *testing.B) {
 		h := slog.NewTextHandler(io.Discard, nil)
-		r := slog.New(h)
+		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			r.Info("message", "key", "value", "key2", "value2")
+			l.Info("message", "key", "value", "key2", "value2")
 		}
 	})
 
 	b.Run("slog.JSONHandler", func(b *testing.B) {
 		h := slog.NewJSONHandler(io.Discard, nil)
-		r := slog.New(h)
+		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			r.Info("message", "key", "value", "key2", "value2")
+			l.Info("message", "key", "value", "key2", "value2")
 		}
 	})
 
 	b.Run("tlog.Handler", func(b *testing.B) {
 		h := tlog.NewHandler(io.Discard)
-		r := slog.New(h)
+		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			r.Info("message", "key", "value", "key2", "value2")
+			l.Info("message", "key", "value", "key2", "value2")
 		}
 	})
 
 	b.Run("One attribute", func(b *testing.B) {
 		h := tlog.NewHandler(io.Discard)
-		r := slog.New(h)
+		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			r.Info("message", "key", "value")
+			l.Info("message", "key", "value")
 		}
 	})
 
 	b.Run("String attribute with multiline", func(b *testing.B) {
 		h := tlog.NewHandler(io.Discard)
-		r := slog.New(h)
+		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			r.Info("message", "key", `line1
+			l.Info("message", "key", `line1
 line2`)
 		}
 	})
 
 	b.Run("Group attribute", func(b *testing.B) {
 		h := tlog.NewHandler(io.Discard)
-		r := slog.New(h)
+		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			r.Info("message", slog.Group("group", "key", "value"))
+			l.Info("message", slog.Group("group", "key", "value"))
 		}
 	})
 
 	b.Run("WithAttrs", func(b *testing.B) {
 		h := tlog.NewHandler(io.Discard).WithAttrs([]slog.Attr{slog.String("key", "value")})
-		r := slog.New(h)
+		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			r.Info("message", "key", "value")
+			l.Info("message", "key", "value")
 		}
 	})
 
 	b.Run("WithGroup", func(b *testing.B) {
 		h := tlog.NewHandler(io.Discard).WithGroup("group")
-		r := slog.New(h)
+		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			r.Info("message", "key", "value")
+			l.Info("message", "key", "value")
 		}
 	})
 }

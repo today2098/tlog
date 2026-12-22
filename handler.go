@@ -1,5 +1,6 @@
-// Package tlog provides a [slog.Handler] that formats log records as human-readable text,
-// using indentation to show the nesting of attributes groups.
+// Package tlog provides a [slog.Handler] that formats log records
+// as human-readable text, using indentation to show the nesting
+// of attributes groups.
 package tlog
 
 import (
@@ -15,8 +16,9 @@ import (
 
 const defaultLevel = slog.LevelInfo
 
-// Handler is a [slog.Handler] that writes [slog.Record] to an [io.Writer] as human-readable text,
-// indenting attributes according to the nesting depth of their groups.
+// Handler is a [slog.Handler] that writes [slog.Record] to an [io.Writer]
+// as human-readable text, indenting attributes according to the nesting depth
+// of their groups.
 //
 // The implementation follows the [slog-handler-guide].
 //
@@ -26,7 +28,6 @@ type Handler struct {
 	timeLayout   string
 	addSource    bool
 	indentUnit   string
-	strict       bool
 	preformatted []byte
 	nGroups      int
 	groups       []string
@@ -47,7 +48,6 @@ func NewHandler(w io.Writer, opts ...HandlerOption) *Handler {
 		timeLayout:   time.RFC3339,
 		addSource:    false,
 		indentUnit:   "  ",
-		strict:       false,
 		preformatted: make([]byte, 0),
 		nGroups:      0,
 		groups:       make([]string, 0),
@@ -69,7 +69,6 @@ func (h *Handler) clone() *Handler {
 		timeLayout:   h.timeLayout,
 		addSource:    h.addSource,
 		indentUnit:   h.indentUnit,
-		strict:       h.strict,
 		preformatted: slices.Clip(h.preformatted),
 		nGroups:      h.nGroups,
 		groups:       slices.Clip(h.groups),
@@ -79,7 +78,8 @@ func (h *Handler) clone() *Handler {
 	}
 }
 
-// WithAttrs returns a new [Handler] whose attributes consistof h's attributes followed by attrs.
+// WithAttrs returns a new [Handler] whose attributes consist of h's attributes
+// followed by attrs.
 func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	if len(attrs) == 0 {
 		return h
@@ -88,28 +88,28 @@ func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	h2 := h.clone()
 
 	seen := false
-	preWrite := func(w io.Writer) (int, error) {
+	preWrite := func(w io.Writer) error {
 		if seen {
-			return 0, nil
+			return nil
 		}
 		seen = true
 
 		for _, group := range h2.groups {
-			if _, err := writeKeyOnly(w, group, h2.indentUnit, h2.nGroups+1); err != nil {
-				return 0, err
+			if err := writeKeyOnly(w, group, h2.indentUnit, h2.nGroups+1); err != nil {
+				return err
 			}
 			h2.nGroups++
 		}
 
 		h2.groups = slices.Clip(h2.groups[:0])
-		return 0, nil
+		return nil
 	}
 
 	buf := bytes.NewBuffer(h2.preformatted)
 	depth := h2.nGroups + len(h2.groups) + 1
 	for _, attr := range attrs {
-		if _, err := writeAttr(buf, attr, h2.indentUnit, depth, preWrite); err != nil {
-			_, _ = writeError(buf, err, h2.indentUnit, depth)
+		if err := writeAttr(buf, attr, h2.indentUnit, depth, preWrite); err != nil {
+			_ = writeError(buf, err, h2.indentUnit, depth)
 			break
 		}
 	}
@@ -134,7 +134,8 @@ func (h *Handler) Enabled(_ context.Context, l slog.Level) bool {
 	return l >= h.level.Level()
 }
 
-// Handle formats its argument [slog.Record] as text, indenting attributes according to their group nesting.
+// Handle formats its argument [slog.Record] as text, indenting attributes
+// according to their group nesting.
 func (h *Handler) Handle(_ context.Context, r slog.Record) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -177,7 +178,7 @@ func (h *Handler) handle(w io.Writer, r slog.Record) error {
 	}
 
 	// Level
-	if _, err := writeLevel(w, r.Level); err != nil {
+	if err := writeLevel(w, r.Level); err != nil {
 		return err
 	}
 
@@ -205,28 +206,25 @@ func (h *Handler) handle(w io.Writer, r slog.Record) error {
 	}
 
 	seen := false
-	preWrite := func(w io.Writer) (int, error) {
+	preWrite := func(w io.Writer) error {
 		if seen {
-			return 0, nil
+			return nil
 		}
 		seen = true
 
-		n := 0
 		for i, group := range h.groups {
-			m, err := writeKeyOnly(w, group, h.indentUnit, h.nGroups+i+1)
-			if err != nil {
-				return 0, err
+			if err := writeKeyOnly(w, group, h.indentUnit, h.nGroups+i+1); err != nil {
+				return err
 			}
-			n += m
 		}
 
-		return n, nil
+		return nil
 	}
 
 	var writeAttrErr error
 	depth := h.nGroups + len(h.groups) + 1
 	r.Attrs(func(a slog.Attr) bool {
-		if _, err := writeAttr(w, a, h.indentUnit, depth, preWrite); err != nil {
+		if err := writeAttr(w, a, h.indentUnit, depth, preWrite); err != nil {
 			writeAttrErr = err
 			return false
 		}

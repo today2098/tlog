@@ -73,7 +73,7 @@ func Test_writeLevel(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
 
-			got, gotErr := writeLevel(&buf, tt.l)
+			gotErr := writeLevel(&buf, tt.l)
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
@@ -81,10 +81,9 @@ func Test_writeLevel(t *testing.T) {
 			}
 			require.NoError(t, gotErr)
 			t.Logf("Actual written: %q\n", buf.String())
-			t.Logf("Actual bytes: %d\n", got)
+			t.Logf("Actual bytes: %d\n", buf.Len())
 
 			assert.Equal(t, tt.want, buf.String())
-			assert.Equal(t, len(tt.want), got)
 		})
 	}
 }
@@ -124,7 +123,7 @@ func Test_writeIndent(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
 
-			got, gotErr := writeIndent(&buf, tt.unit, tt.depth)
+			gotErr := writeIndent(&buf, tt.unit, tt.depth)
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
@@ -132,10 +131,9 @@ func Test_writeIndent(t *testing.T) {
 			}
 			require.NoError(t, gotErr)
 			t.Logf("Actual written: %q\n", buf.String())
-			t.Logf("Actual bytes: %d\n", got)
+			t.Logf("Actual bytes: %d\n", buf.Len())
 
 			assert.Equal(t, tt.want, buf.String())
-			assert.Equal(t, len(tt.want), got)
 		})
 	}
 }
@@ -179,7 +177,7 @@ func Test_writeKeyOnly(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
 
-			got, gotErr := writeKeyOnly(&buf, tt.key, tt.indentUnit, tt.depth)
+			gotErr := writeKeyOnly(&buf, tt.key, tt.indentUnit, tt.depth)
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
@@ -187,10 +185,9 @@ func Test_writeKeyOnly(t *testing.T) {
 			}
 			require.NoError(t, gotErr)
 			t.Logf("Actual written: %q\n", buf.String())
-			t.Logf("Actual bytes: %d\n", got)
+			t.Logf("Actual bytes: %d\n", buf.Len())
 
 			assert.Equal(t, tt.want, buf.String())
-			assert.Equal(t, len(tt.want), got)
 		})
 	}
 }
@@ -207,7 +204,7 @@ func Test_writeToLine(t *testing.T) {
 		wantErr    bool
 	}{
 		{
-			name:       "String value with depth 1",
+			name:       "Depth 1",
 			key:        "k",
 			value:      "v",
 			indentUnit: "  ",
@@ -216,7 +213,7 @@ func Test_writeToLine(t *testing.T) {
 			wantErr:    false,
 		},
 		{
-			name:       "String value with depth 2",
+			name:       "Depth 2",
 			key:        "k2",
 			value:      "v2",
 			indentUnit: "  ",
@@ -225,7 +222,7 @@ func Test_writeToLine(t *testing.T) {
 			wantErr:    false,
 		},
 		{
-			name:       "String value with depth 10",
+			name:       "Depth 10",
 			key:        "k",
 			value:      "v",
 			indentUnit: " ",
@@ -238,7 +235,7 @@ func Test_writeToLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
 
-			got, gotErr := writeToLine(&buf, tt.key, tt.value, tt.indentUnit, tt.depth)
+			gotErr := writeToLine(&buf, tt.key, tt.value, tt.indentUnit, tt.depth)
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
@@ -246,10 +243,9 @@ func Test_writeToLine(t *testing.T) {
 			}
 			require.NoError(t, gotErr)
 			t.Logf("Actual written: %q\n", buf.String())
-			t.Logf("Actual bytes: %d\n", got)
+			t.Logf("Actual bytes: %d\n", buf.Len())
 
 			assert.Equal(t, tt.want, buf.String())
-			assert.Equal(t, len(tt.want), got)
 		})
 	}
 }
@@ -297,7 +293,7 @@ func Test_writeToMultiLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
 
-			got, gotErr := writeToMultiLine(&buf, tt.key, tt.value, tt.indentUnit, tt.depth)
+			gotErr := writeToMultiLine(&buf, tt.key, tt.value, tt.indentUnit, tt.depth)
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
@@ -305,10 +301,9 @@ func Test_writeToMultiLine(t *testing.T) {
 			}
 			require.NoError(t, gotErr)
 			t.Logf("Actual written: %q\n", buf.String())
-			t.Logf("Actual bytes: %d\n", got)
+			t.Logf("Actual bytes: %d\n", buf.Len())
 
 			assert.Equal(t, tt.want, buf.String())
-			assert.Equal(t, len(tt.want), got)
 		})
 	}
 }
@@ -343,24 +338,6 @@ func Test_writeKeyAndAnyValue(t *testing.T) {
 			wantErr:    false,
 		},
 		{
-			name:       "fmt.Stringer value",
-			key:        "k",
-			value:      time.Date(2006, time.January, 2, 15, 4, 5, 0, time.UTC),
-			indentUnit: "  ",
-			depth:      2,
-			want:       "    k: 2006-01-02 15:04:05 +0000 UTC\n",
-			wantErr:    false,
-		},
-		{
-			name:       "Nil value",
-			key:        "k",
-			value:      nil,
-			indentUnit: "  ",
-			depth:      1,
-			want:       "  k: <nil>\n",
-			wantErr:    false,
-		},
-		{
 			name:       "Int value",
 			key:        "k",
 			value:      int(3),
@@ -388,12 +365,39 @@ func Test_writeKeyAndAnyValue(t *testing.T) {
 			want:       "  k: {A:Time is money. B:0 C:2006-01-02 15:04:05 +0000 UTC D:[abc 3 3.14]}\n",
 			wantErr:    false,
 		},
+		{
+			name:       "fmt.Stringer value",
+			key:        "k",
+			value:      time.Date(2006, time.January, 2, 15, 4, 5, 0, time.UTC),
+			indentUnit: "  ",
+			depth:      2,
+			want:       "    k: 2006-01-02 15:04:05 +0000 UTC\n",
+			wantErr:    false,
+		},
+		{
+			name:       "error value",
+			key:        "k",
+			value:      errors.New("some error"),
+			indentUnit: "  ",
+			depth:      1,
+			want:       "  k: some error\n",
+			wantErr:    false,
+		},
+		{
+			name:       "Nil value",
+			key:        "k",
+			value:      nil,
+			indentUnit: "  ",
+			depth:      1,
+			want:       "  k: <nil>\n",
+			wantErr:    false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
 
-			got, gotErr := writeKeyAndAnyValue(&buf, tt.key, tt.value, tt.indentUnit, tt.depth)
+			gotErr := writeKeyAndAnyValue(&buf, tt.key, tt.value, tt.indentUnit, tt.depth)
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
@@ -401,10 +405,9 @@ func Test_writeKeyAndAnyValue(t *testing.T) {
 			}
 			require.NoError(t, gotErr)
 			t.Logf("Actual written:\n%s\n", buf.String())
-			t.Logf("Actual bytes: %d\n", got)
+			t.Logf("Actual bytes: %d\n", buf.Len())
 
 			assert.Equal(t, tt.want, buf.String())
-			assert.Equal(t, len(tt.want), got)
 		})
 	}
 }
@@ -416,6 +419,7 @@ func Test_writeAttr(t *testing.T) {
 		attr       slog.Attr
 		indentUnit string
 		depth      int
+		preWrite   func(w io.Writer) error
 		want       string
 		wantErr    bool
 	}{
@@ -424,6 +428,7 @@ func Test_writeAttr(t *testing.T) {
 			attr:       slog.String("k", "v"),
 			indentUnit: "  ",
 			depth:      1,
+			preWrite:   func(w io.Writer) error { return nil },
 			want:       "  k: v\n",
 			wantErr:    false,
 		},
@@ -432,6 +437,7 @@ func Test_writeAttr(t *testing.T) {
 			attr:       slog.Int("k", 3),
 			indentUnit: "  ",
 			depth:      1,
+			preWrite:   func(w io.Writer) error { return nil },
 			want:       "  k: 3\n",
 			wantErr:    false,
 		},
@@ -440,14 +446,12 @@ func Test_writeAttr(t *testing.T) {
 			attr:       slog.Group("k", slog.String("A", "a"), slog.Int("B", 3)),
 			indentUnit: "  ",
 			depth:      1,
-			want: `  k:
-    A: a
-    B: 3
-`,
-			wantErr: false,
+			preWrite:   func(w io.Writer) error { return nil },
+			want:       "  k:\n    A: a\n    B: 3\n",
+			wantErr:    false,
 		},
 		{
-			name: "Multi-line Any attribute",
+			name: "Multiline struct value",
 			attr: slog.Any("k", struct {
 				A string
 				B int
@@ -457,10 +461,20 @@ func Test_writeAttr(t *testing.T) {
 			}),
 			indentUnit: "  ",
 			depth:      1,
-			want: `  k:
-    | {A:line1
-    | line2 B:3}
-`,
+			preWrite:   func(w io.Writer) error { return nil },
+			want:       "  k:\n    | {A:line1\n    | line2 B:3}\n",
+			wantErr:    false,
+		},
+		{
+			name:       "Write by preWrite",
+			attr:       slog.String("k", "v"),
+			indentUnit: "  ",
+			depth:      1,
+			preWrite: func(w io.Writer) error {
+				_, err := io.WriteString(w, "pre-written\n")
+				return err
+			},
+			want:    "pre-written\n  k: v\n",
 			wantErr: false,
 		},
 		{
@@ -469,15 +483,19 @@ func Test_writeAttr(t *testing.T) {
 			attr:       slog.Attr{},
 			indentUnit: "  ",
 			depth:      1,
-			want:       "",
-			wantErr:    false,
+			preWrite: func(w io.Writer) error {
+				_, err := io.WriteString(w, "pre-written:\n")
+				return err
+			},
+			want:    "",
+			wantErr: false,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
 
-			got, gotErr := writeAttr(&buf, tt.attr, tt.indentUnit, tt.depth, func(w io.Writer) (int, error) { return 0, nil })
+			gotErr := writeAttr(&buf, tt.attr, tt.indentUnit, tt.depth, tt.preWrite)
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
@@ -485,10 +503,9 @@ func Test_writeAttr(t *testing.T) {
 			}
 			require.NoError(t, gotErr)
 			t.Logf("Actual written:\n%s\n", buf.String())
-			t.Logf("Actual bytes: %d\n", got)
+			t.Logf("Actual bytes: %d\n", buf.Len())
 
 			assert.Equal(t, tt.want, buf.String())
-			assert.Equal(t, len(tt.want), got)
 		})
 	}
 }
@@ -516,11 +533,8 @@ func Test_writeError(t *testing.T) {
 			e:          errors.Join(errors.New("error message"), errors.New("with multiple lines")),
 			indentUnit: "  ",
 			depth:      1,
-			want: `  !ERROR:
-    | error message
-    | with multiple lines
-`,
-			wantErr: false,
+			want:       "  !ERROR:\n    | error message\n    | with multiple lines\n",
+			wantErr:    false,
 		},
 		{
 			name:       "Nil error",
@@ -535,7 +549,7 @@ func Test_writeError(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
 
-			got, gotErr := writeError(&buf, tt.e, tt.indentUnit, tt.depth)
+			gotErr := writeError(&buf, tt.e, tt.indentUnit, tt.depth)
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
@@ -543,10 +557,9 @@ func Test_writeError(t *testing.T) {
 			}
 			require.NoError(t, gotErr)
 			t.Logf("Actual written:\n%s\n", buf.String())
-			t.Logf("Actual bytes: %d\n", got)
+			t.Logf("Actual bytes: %d\n", buf.Len())
 
 			assert.Equal(t, tt.want, buf.String())
-			assert.Equal(t, len(tt.want), got)
 		})
 	}
 }
