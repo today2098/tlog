@@ -114,16 +114,7 @@ func writeKeyAndStringValue(w io.Writer, key, value, indent string, depth int) e
 }
 
 func writeKeyAndAnyValue(w io.Writer, key string, value any, indent string, depth int) error {
-	switch v := value.(type) {
-	case string:
-		return writeKeyAndStringValue(w, key, v, indent, depth)
-	case fmt.Stringer:
-		return writeKeyAndStringValue(w, key, v.String(), indent, depth)
-	case error:
-		return writeKeyAndStringValue(w, key, v.Error(), indent, depth)
-	default:
-		return writeKeyAndStringValue(w, key, fmt.Sprintf("%+v", v), indent, depth)
-	}
+	return writeKeyAndStringValue(w, key, fmt.Sprintf("%+v", value), indent, depth)
 }
 
 func writeAttr(w io.Writer, attr slog.Attr, indent string, depth int, preWrite func(w io.Writer) error) error {
