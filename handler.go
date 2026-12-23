@@ -10,11 +10,14 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strconv"
 	"sync"
-	"time"
 )
 
-const defaultLevel = slog.LevelInfo
+const (
+	defaultLevel      = slog.LevelInfo
+	defaultTimeLayout = "2006-01-02T15:04:05.000Z07:00"
+)
 
 // Handler is a [slog.Handler] that writes [slog.Record] to an [io.Writer]
 // as human-readable text, indenting attributes according to the nesting depth
@@ -34,6 +37,7 @@ type Handler struct {
 	mu           *sync.Mutex
 	w            io.Writer
 	out          *bufio.Writer
+	buf          []byte
 }
 
 var _ slog.Handler = (*Handler)(nil)
@@ -45,7 +49,7 @@ type HandlerOption func(*Handler)
 func NewHandler(w io.Writer, opts ...HandlerOption) *Handler {
 	h := &Handler{
 		level:        defaultLevel,
-		timeLayout:   time.RFC3339,
+		timeLayout:   defaultTimeLayout,
 		addSource:    false,
 		indentUnit:   "  ",
 		preformatted: make([]byte, 0),
@@ -54,6 +58,7 @@ func NewHandler(w io.Writer, opts ...HandlerOption) *Handler {
 		mu:           &sync.Mutex{},
 		w:            w,
 		out:          bufio.NewWriter(w),
+		buf:          make([]byte, 0, 1024),
 	}
 
 	for _, opt := range opts {
@@ -75,6 +80,7 @@ func (h *Handler) clone() *Handler {
 		mu:           h.mu,
 		w:            h.w,
 		out:          h.out,
+		buf:          h.buf,
 	}
 }
 
@@ -107,9 +113,9 @@ func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 
 	buf := bytes.NewBuffer(h2.preformatted)
 	depth := h2.nGroups + len(h2.groups) + 1
+	b := make([]byte, 0, 1024)
 	for _, attr := range attrs {
-		if err := writeAttr(buf, attr, h2.indentUnit, depth, preWrite); err != nil {
-			_ = writeError(buf, err, h2.indentUnit, depth)
+		if err := writeAttr(buf, b, attr, h2.indentUnit, depth, preWrite); err != nil {
 			break
 		}
 	}
@@ -140,7 +146,7 @@ func (h *Handler) Handle(_ context.Context, r slog.Record) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	if err := h.handle(h.out, r); err != nil {
+	if err := h.handle(h.out, r, h.buf); err != nil {
 		h.out.Reset(h.w)
 		return err
 	}
@@ -153,12 +159,17 @@ func (h *Handler) Handle(_ context.Context, r slog.Record) error {
 	return nil
 }
 
-func (h *Handler) handle(w io.Writer, r slog.Record) error {
+func (h *Handler) handle(w io.Writer, r slog.Record, buf []byte) error {
 	// Timestamp
 	if !r.Time.IsZero() {
-		if _, err := colorTimestamp.Fprint(w, r.Time.Format(h.timeLayout)); err != nil {
+		colorTimestamp.SetWriter(w)
+
+		if _, err := w.Write(r.Time.AppendFormat(buf[:0], h.timeLayout)); err != nil {
+			colorTimestamp.UnsetWriter(w)
 			return err
 		}
+
+		colorTimestamp.UnsetWriter(w)
 
 		if _, err := io.WriteString(w, " "); err != nil {
 			return err
@@ -166,19 +177,37 @@ func (h *Handler) handle(w io.Writer, r slog.Record) error {
 	}
 
 	// Source
-	src := r.Source()
-	if h.addSource && src != nil {
-		if _, err := colorSource.Fprintf(w, "%s:%d", src.File, src.Line); err != nil {
-			return err
-		}
+	if h.addSource {
+		src := r.Source()
+		if src != nil {
+			colorSource.SetWriter(w)
 
-		if _, err := io.WriteString(w, " "); err != nil {
-			return err
+			if _, err := io.WriteString(w, src.File); err != nil {
+				colorSource.UnsetWriter(w)
+				return err
+			}
+
+			if _, err := io.WriteString(w, ":"); err != nil {
+				colorSource.UnsetWriter(w)
+				return err
+			}
+
+			buf = strconv.AppendInt(buf[:0], int64(src.Line), 10)
+			if _, err := w.Write(buf); err != nil {
+				colorSource.UnsetWriter(w)
+				return err
+			}
+
+			colorSource.UnsetWriter(w)
+
+			if _, err := io.WriteString(w, " "); err != nil {
+				return err
+			}
 		}
 	}
 
 	// Level
-	if err := writeLevel(w, r.Level); err != nil {
+	if err := writeLevel(w, buf, r.Level); err != nil {
 		return err
 	}
 
@@ -224,7 +253,7 @@ func (h *Handler) handle(w io.Writer, r slog.Record) error {
 	var writeAttrErr error
 	depth := h.nGroups + len(h.groups) + 1
 	r.Attrs(func(a slog.Attr) bool {
-		if err := writeAttr(w, a, h.indentUnit, depth, preWrite); err != nil {
+		if err := writeAttr(w, buf, a, h.indentUnit, depth, preWrite); err != nil {
 			writeAttrErr = err
 			return false
 		}

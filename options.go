@@ -18,14 +18,15 @@ func WithLevel(level slog.Leveler) HandlerOption {
 }
 
 // WithTimeLayout specifies the layout for the timestamp in the log.
-// Default is [time.RFC3339].
+// Default is "2006-01-02T15:04:05.000Z07:00".
 func WithTimeLayout(layout string) HandlerOption {
 	return func(h *Handler) {
 		h.timeLayout = layout
 	}
 }
 
-// AddSource causes the handler to compute the source code position of the log statement.
+// AddSource causes the handler to compute the source code position
+// of the log statement.
 func AddSource(enabled bool) HandlerOption {
 	return func(h *Handler) {
 		h.addSource = enabled

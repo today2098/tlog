@@ -69,7 +69,11 @@ func BenchmarkHandler(b *testing.B) {
 		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			l.Info("message", "key", "value", "key2", "value2")
+			l.Info("message",
+				"key", "value",
+				"key2", 3,
+				slog.Group("g", slog.String("key", "value")),
+			)
 		}
 	})
 
@@ -78,7 +82,11 @@ func BenchmarkHandler(b *testing.B) {
 		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			l.Info("message", "key", "value", "key2", "value2")
+			l.Info("message",
+				"key", "value",
+				"key2", 3,
+				slog.Group("g", slog.String("key", "value")),
+			)
 		}
 	})
 
@@ -87,7 +95,11 @@ func BenchmarkHandler(b *testing.B) {
 		l := slog.New(h)
 		b.ResetTimer()
 		for b.Loop() {
-			l.Info("message", "key", "value", "key2", "value2")
+			l.Info("message",
+				"key", "value",
+				"key2", 3,
+				slog.Group("g", slog.String("key", "value")),
+			)
 		}
 	})
 
