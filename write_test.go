@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"io"
 	"log/slog"
+	"math"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/today2098/tlog/internal/testdata"
+	"github.com/today2098/tlog/internal/testutils"
 )
 
 func Test_writeLevel(t *testing.T) {
@@ -340,20 +341,20 @@ func Test_writeKeyAndAnyValue(t *testing.T) {
 			name:       "TextAppender",
 			buf:        []byte{},
 			key:        "k",
-			value:      &testdata.TextAppender{V: []byte("v")},
+			value:      &testutils.TextAppender{},
 			indentUnit: "  ",
 			depth:      1,
-			want:       "  k: v\n",
+			want:       "  k: text\n",
 			wantErr:    false,
 		},
 		{
 			name:       "TextMarshaler",
 			buf:        []byte{},
 			key:        "k",
-			value:      &testdata.TextMarshaler{V: []byte("v")},
+			value:      &testutils.TextMarshaler{},
 			indentUnit: "  ",
 			depth:      1,
-			want:       "  k: v\n",
+			want:       "  k: text\n",
 			wantErr:    false,
 		},
 		{
@@ -370,7 +371,7 @@ func Test_writeKeyAndAnyValue(t *testing.T) {
 			name:       "Nil TextAppender",
 			buf:        []byte{},
 			key:        "k",
-			value:      (*testdata.TextAppender)(nil),
+			value:      (*testutils.TextAppender)(nil),
 			indentUnit: "  ",
 			depth:      1,
 			want:       "  k: <nil>\n",
@@ -380,7 +381,7 @@ func Test_writeKeyAndAnyValue(t *testing.T) {
 			name:       "Nil TextMarshaler",
 			buf:        []byte{},
 			key:        "k",
-			value:      (*testdata.TextMarshaler)(nil),
+			value:      (*testutils.TextMarshaler)(nil),
 			indentUnit: "  ",
 			depth:      1,
 			want:       "  k: <nil>\n",
@@ -390,30 +391,40 @@ func Test_writeKeyAndAnyValue(t *testing.T) {
 			name:       "TextAppenderE",
 			buf:        []byte{},
 			key:        "k",
-			value:      &testdata.TextAppenderE{},
+			value:      &testutils.TextAppenderE{},
 			indentUnit: "  ",
 			depth:      1,
-			want:       "  k: !ERROR: TextAppenderE\n",
+			want:       "  k: !ERROR: boom\n",
 			wantErr:    false,
 		},
 		{
 			name:       "TextMarshalerE",
 			buf:        []byte{},
 			key:        "k",
-			value:      &testdata.TextMarshalerE{},
+			value:      &testutils.TextMarshalerE{},
 			indentUnit: "  ",
 			depth:      1,
-			want:       "  k: !ERROR: TextMarshalerE\n",
+			want:       "  k: !ERROR: boom\n",
+			wantErr:    false,
+		},
+		{
+			name:       "TextAppenderP",
+			buf:        []byte{},
+			key:        "k",
+			value:      &testutils.TextAppenderP{},
+			indentUnit: "  ",
+			depth:      1,
+			want:       "  k: !PANIC: boom\n",
 			wantErr:    false,
 		},
 		{
 			name:       "TextMarshalerP",
 			buf:        []byte{},
 			key:        "k",
-			value:      &testdata.TextMarshalerP{},
+			value:      &testutils.TextMarshalerP{},
 			indentUnit: "  ",
 			depth:      1,
-			want:       "  k: !PANIC: TextMarshalerP\n",
+			want:       "  k: !PANIC: boom\n",
 			wantErr:    false,
 		},
 	}
@@ -454,10 +465,7 @@ func Test_writeAttr(t *testing.T) {
 			attr: slog.Any("k", struct {
 				A string
 				B int
-			}{
-				A: "a",
-				B: 1,
-			}),
+			}{"a", 1}),
 			indentUnit: "  ",
 			depth:      1,
 			preWrite:   func(w io.Writer) error { return nil },
@@ -477,21 +485,21 @@ func Test_writeAttr(t *testing.T) {
 		{
 			name:       "Duration attribute",
 			buf:        []byte{},
-			attr:       slog.Duration("k", time.Second),
+			attr:       slog.Duration("k", 1500*time.Millisecond),
 			indentUnit: "  ",
 			depth:      1,
 			preWrite:   func(w io.Writer) error { return nil },
-			want:       "  k: 1s\n",
+			want:       "  k: 1.5s\n",
 			wantErr:    false,
 		},
 		{
 			name:       "Float64 attribute",
 			buf:        []byte{},
-			attr:       slog.Float64("k", 3.14),
+			attr:       slog.Float64("k", 1.5),
 			indentUnit: "  ",
 			depth:      1,
 			preWrite:   func(w io.Writer) error { return nil },
-			want:       "  k: 3.14\n",
+			want:       "  k: 1.5\n",
 			wantErr:    false,
 		},
 		{
@@ -507,31 +515,31 @@ func Test_writeAttr(t *testing.T) {
 		{
 			name:       "String attribute",
 			buf:        []byte{},
-			attr:       slog.String("k", "v"),
+			attr:       slog.String("k", "string"),
 			indentUnit: "  ",
 			depth:      1,
 			preWrite:   func(w io.Writer) error { return nil },
-			want:       "  k: v\n",
+			want:       "  k: string\n",
 			wantErr:    false,
 		},
 		{
 			name:       "Time attribute",
 			buf:        []byte{},
-			attr:       slog.Time("k", time.Date(2006, time.January, 2, 15, 4, 5, 0, time.UTC)),
+			attr:       slog.Time("k", time.Date(2001, 2, 3, 4, 5, 6, 7e6, time.UTC)),
 			indentUnit: "  ",
 			depth:      1,
 			preWrite:   func(w io.Writer) error { return nil },
-			want:       "  k: 2006-01-02T15:04:05.000Z\n",
+			want:       "  k: 2001-02-03T04:05:06.007Z\n",
 			wantErr:    false,
 		},
 		{
 			name:       "Uint64 attribute",
 			buf:        []byte{},
-			attr:       slog.Uint64("k", 2),
+			attr:       slog.Uint64("k", math.MaxUint64),
 			indentUnit: "  ",
 			depth:      1,
 			preWrite:   func(w io.Writer) error { return nil },
-			want:       "  k: 2\n",
+			want:       "  k: 18446744073709551615\n",
 			wantErr:    false,
 		},
 		{
@@ -563,14 +571,11 @@ func Test_writeAttr(t *testing.T) {
 			attr: slog.Any("k", struct {
 				A string
 				B int
-			}{
-				A: "line1\nline2",
-				B: 3,
-			}),
+			}{"line1\nline2", 1}),
 			indentUnit: "  ",
 			depth:      1,
 			preWrite:   func(w io.Writer) error { return nil },
-			want:       "  k:\n    | {A:line1\n    | line2 B:3}\n",
+			want:       "  k:\n    | {A:line1\n    | line2 B:1}\n",
 			wantErr:    false,
 		},
 		{
