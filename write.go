@@ -247,7 +247,7 @@ func writeAttr(w io.Writer, buf []byte, attr slog.Attr, indent string, depth int
 			return err
 		}
 
-		buf = attr.Value.Time().AppendFormat(buf[:0], defaultTimeLayout)
+		buf = attr.Value.Time().AppendFormat(buf[:0], rfc3339Milli)
 		return writeKeyAndStringValue(w, attr.Key, buf, indent, depth)
 	case slog.KindUint64:
 		if err := preWrite(w); err != nil {

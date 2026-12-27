@@ -1,6 +1,6 @@
 // Package tlog provides a [slog.Handler] that formats log records
 // as human-readable text, using indentation to show the nesting
-// of attributes groups.
+// of attribute groups.
 package tlog
 
 import (
@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	defaultLevel      = slog.LevelInfo
-	defaultTimeLayout = "2006-01-02T15:04:05.000Z07:00"
+	defaultLevel = slog.LevelInfo
+	rfc3339Milli = "2006-01-02T15:04:05.000Z07:00"
 )
 
 // Handler is a [slog.Handler] that writes [slog.Record] to an [io.Writer]
@@ -28,7 +28,6 @@ const (
 // [slog-handler-guide]: https://go.dev/s/slog-handler-guide
 type Handler struct {
 	level        slog.Leveler
-	timeLayout   string
 	addSource    bool
 	indentUnit   string
 	preformatted []byte
@@ -45,11 +44,10 @@ var _ slog.Handler = (*Handler)(nil)
 // HandlerOption is a function that configures a [Handler].
 type HandlerOption func(*Handler)
 
-// NewHandler creates a [Handler] that writes to w with the given [HandlerOption].
+// NewHandler creates a [Handler] that writes to w, configured by opts.
 func NewHandler(w io.Writer, opts ...HandlerOption) *Handler {
 	h := &Handler{
 		level:        defaultLevel,
-		timeLayout:   defaultTimeLayout,
 		addSource:    false,
 		indentUnit:   "  ",
 		preformatted: make([]byte, 0),
@@ -71,7 +69,6 @@ func NewHandler(w io.Writer, opts ...HandlerOption) *Handler {
 func (h *Handler) clone() *Handler {
 	return &Handler{
 		level:        h.level,
-		timeLayout:   h.timeLayout,
 		addSource:    h.addSource,
 		indentUnit:   h.indentUnit,
 		preformatted: slices.Clip(h.preformatted),
@@ -164,7 +161,7 @@ func (h *Handler) handle(w io.Writer, r slog.Record, buf []byte) error {
 	if !r.Time.IsZero() {
 		colorTimestamp.SetWriter(w)
 
-		if _, err := w.Write(r.Time.AppendFormat(buf[:0], h.timeLayout)); err != nil {
+		if _, err := w.Write(r.Time.AppendFormat(buf[:0], rfc3339Milli)); err != nil {
 			colorTimestamp.UnsetWriter(w)
 			return err
 		}

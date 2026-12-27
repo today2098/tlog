@@ -11,15 +11,15 @@ import (
 )
 
 func ExampleParse() {
-	const logs = `2006-01-02T15:04:05Z07:00 [INFO ] Starting application
+	const logs = `2026-12-26T22:01:00.000Z [INFO ] Starting application
 [DEBUG] Debugging message
-2006-01-02T15:04:06Z07:00 [WARN ] Low disk space
+2026-12-26T22:01:30.000Z [WARN ] Low disk space
   name: component1
   number: 3
   size:
     available: 500MB
     total: 1GB
-2006-01-02T15:04:07Z07:00 [ERROR] Failed to start service
+2026-12-26T22:02:00.000Z [ERROR] Failed to start service
 `
 
 	parsed, err := parser.Parse(strings.NewReader(logs))
@@ -38,7 +38,7 @@ func ExampleParse() {
 	//   {
 	//     "level": "INFO",
 	//     "msg": "Starting application",
-	//     "prefix": "2006-01-02T15:04:05Z07:00"
+	//     "time": "2026-12-26T22:01:00.000Z"
 	//   },
 	//   {
 	//     "level": "DEBUG",
@@ -55,12 +55,12 @@ func ExampleParse() {
 	//     },
 	//     "level": "WARN",
 	//     "msg": "Low disk space",
-	//     "prefix": "2006-01-02T15:04:06Z07:00"
+	//     "time": "2026-12-26T22:01:30.000Z"
 	//   },
 	//   {
 	//     "level": "ERROR",
 	//     "msg": "Failed to start service",
-	//     "prefix": "2006-01-02T15:04:07Z07:00"
+	//     "time": "2026-12-26T22:02:00.000Z"
 	//   }
 	// ]
 }

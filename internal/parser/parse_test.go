@@ -21,10 +21,10 @@ func Test_extractHeader(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name: "Valid header",
-			line: "2006-01-02T15:04:05Z07:00 [INFO ] message",
+			name: "Standard header",
+			line: "2006-01-02T15:04:05.000Z [INFO ] message",
 			want: map[string]any{
-				KeyPrefix:  "2006-01-02T15:04:05Z07:00",
+				KeyTime:    "2006-01-02T15:04:05.000Z",
 				KeyLevel:   "INFO",
 				KeyMessage: nil,
 			},
@@ -32,21 +32,65 @@ func Test_extractHeader(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "Prefix includes space",
-			line: `2006-01-02T15:04:05Z07:00 /tmp/main.go:3 [DEBUG] He said "Time is money".`,
+			name: "JST",
+			line: "2006-01-02T15:04:05.000+09:00 [INFO ] message",
 			want: map[string]any{
-				KeyPrefix:  "2006-01-02T15:04:05Z07:00 /tmp/main.go:3",
-				KeyLevel:   "DEBUG",
+				KeyTime:    "2006-01-02T15:04:05.000+09:00",
+				KeyLevel:   "INFO",
+				KeyMessage: nil,
+			},
+			wantMsg: "message",
+			wantErr: false,
+		},
+		{
+			name: "Source",
+			line: `2006-01-02T15:04:05.000Z /tmp/main.go:3 [INFO ] He said "Time is money".`,
+			want: map[string]any{
+				KeyTime:    "2006-01-02T15:04:05.000Z",
+				KeySource:  "/tmp/main.go:3",
+				KeyLevel:   "INFO",
 				KeyMessage: nil,
 			},
 			wantMsg: `He said "Time is money".`,
 			wantErr: false,
 		},
 		{
-			name: "Message is blank",
-			line: "2006-01-02T15:04:05Z07:00 [WARN+1] ",
+			name: "Custom level",
+			line: "2006-01-02T15:04:05.000Z [INFO+1] message",
 			want: map[string]any{
-				KeyPrefix:  "2006-01-02T15:04:05Z07:00",
+				KeyTime:    "2006-01-02T15:04:05.000Z",
+				KeyLevel:   "INFO+1",
+				KeyMessage: nil,
+			},
+			wantMsg: "message",
+			wantErr: false,
+		},
+		{
+			name: "No timestamp",
+			line: "[INFO ] message",
+			want: map[string]any{
+				KeyLevel:   "INFO",
+				KeyMessage: nil,
+			},
+			wantMsg: "message",
+			wantErr: false,
+		},
+		{
+			name: "No timestamp, with source",
+			line: "/tmp/main.go:3 [INFO ] message",
+			want: map[string]any{
+				KeySource:  "/tmp/main.go:3",
+				KeyLevel:   "INFO",
+				KeyMessage: nil,
+			},
+			wantMsg: "message",
+			wantErr: false,
+		},
+		{
+			name: "Blank message",
+			line: "2006-01-02T15:04:05.000Z [WARN+1] ",
+			want: map[string]any{
+				KeyTime:    "2006-01-02T15:04:05.000Z",
 				KeyLevel:   "WARN+1",
 				KeyMessage: nil,
 			},
@@ -54,20 +98,10 @@ func Test_extractHeader(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "No prefix",
-			line: "[ERROR+1] message",
-			want: map[string]any{
-				KeyLevel:   "ERROR+1",
-				KeyMessage: nil,
-			},
-			wantMsg: "message",
-			wantErr: false,
-		},
-		{
 			name: "Duplicate level",
-			line: "2006-01-02T15:04:05Z07:00 [INFO ] [WARN ] message",
+			line: "2006-01-02T15:04:05.000Z [INFO ] [WARN ] message",
 			want: map[string]any{
-				KeyPrefix:  "2006-01-02T15:04:05Z07:00",
+				KeyTime:    "2006-01-02T15:04:05.000Z",
 				KeyLevel:   "INFO",
 				KeyMessage: nil,
 			},
@@ -122,27 +156,33 @@ func Test_extractHeader(t *testing.T) {
 }
 
 func Test_extractHeader_PropertyBased(t *testing.T) {
-	genPrefix := rapid.StringMatching(`([^\n]+ )?`)
-	genLevel := rapid.StringMatching(`(?:DEBUG|INFO|WARN|ERROR)(?:[+-][1-9]\d*)?`)
-	genMsg := rapid.StringMatching(`[^\n]*`)
-	generate := func(prefix, level, msg string) string {
-		return fmt.Sprintf("%s[%-5s] %s", prefix, level, msg)
-	}
-	t.Logf("sample: %s\n", generate(genPrefix.Example(), genLevel.Example(), genMsg.Example()))
+	const n = 100000
 
-	for range 100000 {
-		prefix, level, msg := genPrefix.Example(), genLevel.Example(), genMsg.Example()
-		header := generate(prefix, level, msg)
+	genTime := rapid.StringMatching(`((\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})(Z|[+-][01][0-9]:00) )?`)
+	genSource := rapid.StringMatching(`(\S+:\d+ )?`)
+	genLevel := rapid.StringMatching(`(DEBUG|INFO|WARN|ERROR)([+-][1-9]\d*)?`)
+	genMsg := rapid.StringMatching(`[^\n]*`)
+	generate := func(time, src, level, msg string) string {
+		return fmt.Sprintf("%s%s[%-5s] %s", time, src, level, msg)
+	}
+	t.Logf("sample: %s\n", generate(genTime.Example(), genSource.Example(), genLevel.Example(), genMsg.Example()))
+
+	for range n {
+		time, src, level, msg := genTime.Example(), genSource.Example(), genLevel.Example(), genMsg.Example()
+		header := generate(time, src, level, msg)
 
 		got, got2, gotErr := extractHeader(header)
 		require.NoError(t, gotErr, "header: %v", header)
 		require.NotNil(t, got, "header: %v", header)
 
-		if prefix == "" {
-			_, exists := got[KeyPrefix]
+		if time == "" {
+			_, exists := got[KeyTime]
 			assert.False(t, exists, "header: %v", header)
-		} else {
-			assert.Equal(t, strings.TrimSuffix(prefix, " "), got[KeyPrefix], "header: %v", header)
+		}
+
+		if src == "" {
+			_, exists := got[KeySource]
+			assert.False(t, exists, "header: %v", header)
 		}
 
 		assert.Equal(t, level, got[KeyLevel], "header: %v", header)
@@ -369,10 +409,10 @@ func TestParse(t *testing.T) {
 	}{
 		{
 			name: "Header only",
-			r:    strings.NewReader("2006-01-02T15:04:05Z07:00 [INFO ] message"),
+			r:    strings.NewReader("2006-01-02T15:04:05.000Z [INFO ] message"),
 			want: []map[string]any{
 				{
-					KeyPrefix:  "2006-01-02T15:04:05Z07:00",
+					KeyTime:    "2006-01-02T15:04:05.000Z",
 					KeyLevel:   "INFO",
 					KeyMessage: "message",
 				},
@@ -380,39 +420,52 @@ func TestParse(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "One line value",
-			r: strings.NewReader(`2006-01-02T15:04:05Z07:00 [DEBUG] message
-  k: v
-  k2: v2
+			name: "Source",
+			r:    strings.NewReader("2006-01-02T15:04:05.000Z /tmp/main.go:3 [INFO ] message"),
+			want: []map[string]any{
+				{
+					KeyTime:    "2006-01-02T15:04:05.000Z",
+					KeySource:  "/tmp/main.go:3",
+					KeyLevel:   "INFO",
+					KeyMessage: "message",
+				},
+			},
+			wantErr: false,
+		},
+		{
+			name: "One line",
+			r: strings.NewReader(`2006-01-02T15:04:05.000Z [DEBUG] message
+  a: x
+  b: y
 `),
 			want: []map[string]any{
 				{
-					KeyPrefix:  "2006-01-02T15:04:05Z07:00",
+					KeyTime:    "2006-01-02T15:04:05.000Z",
 					KeyLevel:   "DEBUG",
 					KeyMessage: "message",
 					KeyAttrs: map[string]any{
-						"k":  "v",
-						"k2": "v2",
+						"a": "x",
+						"b": "y",
 					},
 				},
 			},
 			wantErr: false,
 		},
 		{
-			name: "Multiline value",
-			r: strings.NewReader(`2006-01-02T15:04:05Z07:00 [WARN+1] message
-  k:
+			name: "Multiline",
+			r: strings.NewReader(`2006-01-02T15:04:05.000Z [WARN+1] message
+  a:
     | line1
     | line2
 	| 
 `),
 			want: []map[string]any{
 				{
-					KeyPrefix:  "2006-01-02T15:04:05Z07:00",
+					KeyTime:    "2006-01-02T15:04:05.000Z",
 					KeyLevel:   "WARN+1",
 					KeyMessage: "message",
 					KeyAttrs: map[string]any{
-						"k": "line1\nline2\n",
+						"a": "line1\nline2\n",
 					},
 				},
 			},
@@ -420,26 +473,26 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name: "Group",
-			r: strings.NewReader(`2006-01-02T15:04:05Z07:00 [INFO ] message
+			r: strings.NewReader(`2006-01-02T15:04:05.000Z [INFO ] message
   g:
-    k: v
-    sg:
-      k2: 3
-  k3: 3.14
+    a: x
+    h:
+      b: y
+  c: z
 `),
 			want: []map[string]any{
 				{
-					KeyPrefix:  "2006-01-02T15:04:05Z07:00",
+					KeyTime:    "2006-01-02T15:04:05.000Z",
 					KeyLevel:   "INFO",
 					KeyMessage: "message",
 					KeyAttrs: map[string]any{
 						"g": map[string]any{
-							"k": "v",
-							"sg": map[string]any{
-								"k2": "3",
+							"a": "x",
+							"h": map[string]any{
+								"b": "y",
 							},
 						},
-						"k3": "3.14",
+						"c": "z",
 					},
 				},
 			},
@@ -447,42 +500,42 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name: "Multiple headers",
-			r: strings.NewReader(`2006-01-02T15:04:05Z07:00 [INFO ] Info message
-2006-01-02T15:04:06Z07:00 [WARN ] Warning message
-  k: v
-  k2:
+			r: strings.NewReader(`2006-01-02T15:04:05.000Z [INFO ] Info message
+2006-01-02T15:04:06.000Z [WARN ] Warning message
+  a: x
+  b:
     | line1
     | line2
-2006-01-02T15:04:07Z07:00 [ERROR] Error message
-  k: v
+2006-01-02T15:04:07.000Z [ERROR] Error message
+  a: x
   g:
-    k2: 3
-    k3: 3.14
+    aa: xx
+    bb: yy
 `),
 			want: []map[string]any{
 				{
-					KeyPrefix:  "2006-01-02T15:04:05Z07:00",
+					KeyTime:    "2006-01-02T15:04:05.000Z",
 					KeyLevel:   "INFO",
 					KeyMessage: "Info message",
 				},
 				{
-					KeyPrefix:  "2006-01-02T15:04:06Z07:00",
+					KeyTime:    "2006-01-02T15:04:06.000Z",
 					KeyLevel:   "WARN",
 					KeyMessage: "Warning message",
 					KeyAttrs: map[string]any{
-						"k":  "v",
-						"k2": "line1\nline2",
+						"a": "x",
+						"b": "line1\nline2",
 					},
 				},
 				{
-					KeyPrefix:  "2006-01-02T15:04:07Z07:00",
+					KeyTime:    "2006-01-02T15:04:07.000Z",
 					KeyLevel:   "ERROR",
 					KeyMessage: "Error message",
 					KeyAttrs: map[string]any{
-						"k": "v",
+						"a": "x",
 						"g": map[string]any{
-							"k2": "3",
-							"k3": "3.14",
+							"aa": "xx",
+							"bb": "yy",
 						},
 					},
 				},
@@ -490,12 +543,12 @@ func TestParse(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "Multiline messages",
-			r: strings.NewReader(`2006-01-02T15:04:05Z07:00 [INFO ] This is
+			name: "Multiline message",
+			r: strings.NewReader(`2006-01-02T15:04:05.000Z [INFO ] This is
 a multiline message`),
 			want: []map[string]any{
 				{
-					KeyPrefix:  "2006-01-02T15:04:05Z07:00",
+					KeyTime:    "2006-01-02T15:04:05.000Z",
 					KeyLevel:   "INFO",
 					KeyMessage: "This is\na multiline message",
 				},
@@ -518,11 +571,11 @@ a multiline message`),
 		},
 		{
 			name: "Empty group",
-			r: strings.NewReader(`2006-01-02T15:04:05Z07:00 [INFO ] message
+			r: strings.NewReader(`2006-01-02T15:04:05.000Z [INFO ] message
   g:
-    k: value
-    sg:
-  k2: 3
+    a: x
+    h:
+  b: y
 `),
 			wantErr: true,
 			assertErr: func(t assert.TestingT, err error, args ...any) bool {
@@ -531,9 +584,9 @@ a multiline message`),
 		},
 		{
 			name: "Unexpected line",
-			r: strings.NewReader(`2006-01-02T15:04:05Z07:00 [DEBUG] message
-  k: v
-  k2: v2
+			r: strings.NewReader(`2006-01-02T15:04:05.000Z [DEBUG] message
+  a: x
+  b: y
   unexpected line
 `),
 			wantErr: true,

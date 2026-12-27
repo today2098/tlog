@@ -13,7 +13,8 @@ import (
 
 // Keys for the log entry map.
 const (
-	KeyPrefix  = "prefix"
+	KeyTime    = slog.TimeKey
+	KeySource  = slog.SourceKey
 	KeyLevel   = slog.LevelKey
 	KeyMessage = slog.MessageKey
 	KeyAttrs   = "attrs"
@@ -23,7 +24,7 @@ const (
 var ErrInvalidFormat = errors.New("invalid format")
 
 var (
-	reHeader      = regexp.MustCompile(`^(?:(.*?) )??\[((?:DEBUG|INFO|WARN|ERROR)(?:[+-]\d+)?) *\] (.*)$`)
+	reHeader      = regexp.MustCompile(`^(?:((?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})(?:Z|[+-]\d{2}:\d{2})) )?(?:(\S+:\d+) )??\[((?:DEBUG|INFO|WARN|ERROR)(?:[+-]\d+)?) *\] (.*)$`)
 	reKeyOnly     = regexp.MustCompile(`^(\s*)(.+?):$`)
 	reKeyAndValue = regexp.MustCompile(`^(\s*)(.+?): (.*)$`)
 	reTextValue   = regexp.MustCompile(`^(\s*)\| (.*)$`)
@@ -35,16 +36,20 @@ func extractHeader(line string) (map[string]any, string, error) {
 		return nil, "", fmt.Errorf("%w: header: %q", ErrInvalidFormat, line)
 	}
 
-	res := map[string]any{
-		KeyLevel:   m[2],
+	mp := map[string]any{
+		KeyLevel:   m[3],
 		KeyMessage: nil,
 	}
 
 	if m[1] != "" {
-		res[KeyPrefix] = m[1]
+		mp[KeyTime] = m[1]
 	}
 
-	return res, m[3], nil
+	if m[2] != "" {
+		mp[KeySource] = m[2]
+	}
+
+	return mp, m[4], nil
 }
 
 func extractKeyOnly(line string) (int, string, error) {
@@ -102,11 +107,6 @@ func Parse(r io.Reader) ([]map[string]any, error) {
 		}
 		return nil
 	}
-	shrinkGroups := func(depth int) {
-		for groups[len(groups)-1].depth >= depth {
-			groups = groups[:len(groups)-1]
-		}
-	}
 	cleanBuffer := func() {
 		switch state {
 		case stateHeader:
@@ -115,6 +115,11 @@ func Parse(r io.Reader) ([]map[string]any, error) {
 		case stateTextValue:
 			groups[len(groups)-1].entry[preKey] = buf.String()
 			buf.Reset()
+		}
+	}
+	shrinkGroups := func(depth int) {
+		for groups[len(groups)-1].depth >= depth {
+			groups = groups[:len(groups)-1]
 		}
 	}
 	setAttrs := func() {

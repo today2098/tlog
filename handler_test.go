@@ -216,6 +216,8 @@ line2
 						slog.Float64("float64", 1.5),
 						slog.Float64("float64_exp", 1e21),
 						slog.Duration("duration", 1500*time.Millisecond),
+						slog.Time("utc", time.Date(2001, 2, 3, 4, 5, 6, 7e6, time.UTC)),
+						slog.Time("jst", time.Date(2001, 2, 3, 4, 5, 6, 7e6, time.FixedZone("JST", 9*60*60))),
 					)
 				},
 				Want: `2000-01-01T00:00:00.000Z [INFO ] message
@@ -226,24 +228,12 @@ line2
   float64: 1.5
   float64_exp: 1e+21
   duration: 1.5s
-`,
-			},
-			{
-				Name: "3-2. Time keeps its location and ignores WithTimeLayout",
-				F: func(t *testing.T, w io.Writer) {
-					logger := slog.New(tlog.NewHandler(w, tlog.WithTimeLayout(time.Kitchen)))
-					logger.Info("message",
-						slog.Time("utc", time.Date(2001, 2, 3, 4, 5, 6, 7e6, time.UTC)),
-						slog.Time("jst", time.Date(2001, 2, 3, 4, 5, 6, 7e6, time.FixedZone("JST", 9*60*60))),
-					)
-				},
-				Want: `12:00AM [INFO ] message
   utc: 2001-02-03T04:05:06.007Z
   jst: 2001-02-03T04:05:06.007+09:00
 `,
 			},
 			{
-				Name: "3-3. Bytes are quoted",
+				Name: "3-2. Bytes are quoted",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "bytes", []byte("hi"), "bytes_newline", []byte("x\ny"))
@@ -254,7 +244,7 @@ line2
 `,
 			},
 			{
-				Name: "3-4. Error",
+				Name: "3-3. Error",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "err", errors.New("boom"))
@@ -264,7 +254,7 @@ line2
 `,
 			},
 			{
-				Name: "3-5. Nil values",
+				Name: "3-4. Nil values",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -284,7 +274,7 @@ line2
 `,
 			},
 			{
-				Name: "3-6. TextAppender, TextMarshaler",
+				Name: "3-5. TextAppender, TextMarshaler",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -306,7 +296,7 @@ line2
 `,
 			},
 			{
-				Name: "3-7. Stringer, struct and map",
+				Name: "3-6. Stringer, struct and map",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -329,7 +319,7 @@ line2
 `,
 			},
 			{
-				Name: "3-8. LogValuer",
+				Name: "3-7. LogValuer",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "string_valuer", testutils.StringLogValuer{})
@@ -339,7 +329,7 @@ line2
 `,
 			},
 			{
-				Name: "3-9. Empty string value leaves trailing space",
+				Name: "3-8. Empty string value leaves trailing space",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "a", "")
@@ -349,7 +339,7 @@ line2
 `,
 			},
 			{
-				Name: "3-10. Empty key is written",
+				Name: "3-9. Empty key is written",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "", "x")
@@ -753,23 +743,7 @@ line2
 	t.Run("7. Options", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "7-1. WithTimeLayout",
-				F: func(t *testing.T, w io.Writer) {
-					logger := slog.New(tlog.NewHandler(w, tlog.WithTimeLayout(time.Kitchen)))
-					logger.Info("message")
-				},
-				Want: "12:00AM [INFO ] message\n",
-			},
-			{
-				Name: "7-2. WithTimeLayout empty leaves leading space",
-				F: func(t *testing.T, w io.Writer) {
-					logger := slog.New(tlog.NewHandler(w, tlog.WithTimeLayout("")))
-					logger.Info("message")
-				},
-				Want: " [INFO ] message\n",
-			},
-			{
-				Name: "7-3. WithIndent 4",
+				Name: "7-1. WithIndent 4",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.WithIndent(4)))
 					logger.Info("message", slog.Group("g", "a", "line1\nline2"))
@@ -782,7 +756,7 @@ line2
 `,
 			},
 			{
-				Name: "7-4. WithIndent 0 flattens nesting",
+				Name: "7-2. WithIndent 0 flattens nesting",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.WithIndent(0)))
 					logger.Info("message", slog.Group("g", "a", "x"))
@@ -793,7 +767,7 @@ a: x
 `,
 			},
 			{
-				Name: "7-5. WithIndent applies to WithAttrs and WithGroup",
+				Name: "7-3. WithIndent applies to WithAttrs and WithGroup",
 				F: func(t *testing.T, w io.Writer) {
 					h := tlog.NewHandler(w, tlog.WithIndent(1)).WithGroup("g").WithAttrs([]slog.Attr{slog.Int("a", 1)}).WithGroup("h")
 					logger := slog.New(h)
@@ -807,23 +781,23 @@ a: x
 `,
 			},
 			{
-				Name: "7-6. AddSource true",
+				Name: "7-4. AddSource true",
 				F: func(t *testing.T, w io.Writer) {
 					var buf bytes.Buffer
-					logger := slog.New(tlog.NewHandler(&buf, tlog.AddSource(true), tlog.WithTimeLayout(time.Kitchen)))
+					logger := slog.New(tlog.NewHandler(&buf, tlog.AddSource(true)))
 
 					_, file, line, ok := runtime.Caller(0)
 					require.True(t, ok)
 					logger.Info("message", "a", "x")
 
-					Want := fmt.Sprintf("12:00AM %s:%d [INFO ] message\n  a: x\n", file, line+2)
-
 					t.Logf("Actual written:\n%s\n", buf.String())
-					assert.Equal(t, Want, buf.String())
+
+					want := fmt.Sprintf("2000-01-01T00:00:00.000Z %s:%d [INFO ] message\n  a: x\n", file, line+2)
+					assert.Equal(t, want, buf.String())
 				},
 			},
 			{
-				Name: "7-7. AddSource false",
+				Name: "7-5. AddSource false",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.AddSource(false)))
 					logger.Info("message")
@@ -831,7 +805,7 @@ a: x
 				Want: "2000-01-01T00:00:00.000Z [INFO ] message\n",
 			},
 			{
-				Name: "7-8. AddSource without PC omits source",
+				Name: "7-6. AddSource without PC omits source",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.AddSource(true)))
 					r := slog.NewRecord(time.Now(), slog.LevelInfo, "message", 0)
@@ -840,7 +814,7 @@ a: x
 				Want: "2000-01-01T00:00:00.000Z [INFO ] message\n",
 			},
 			{
-				Name: "7-9. JoinHandlerOptions applies in order",
+				Name: "7-7. JoinHandlerOptions applies in order",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w,
 						tlog.JoinHandlerOptions(tlog.WithIndent(4), tlog.WithLevel(slog.LevelWarn)),
@@ -908,7 +882,7 @@ a: x
 
 		splitRecords := func(s string) []string {
 			var records []string
-			reHeader := regexp.MustCompile(`^2000-01-01T[0-9:.]+Z `)
+			reHeader := regexp.MustCompile(`^2000-01-01T\d{2}:\d{2}:\d{2}\.\d{3}Z `)
 			for line := range strings.Lines(s) {
 				if reHeader.MatchString(line) || len(records) == 0 {
 					records = append(records, line)
@@ -1019,12 +993,6 @@ func TestHandler_Slogtest(t *testing.T) {
 					parsed, err := parser.Parse(buf)
 					require.NoError(t, err)
 					require.NotEmpty(t, parsed)
-
-					prefix, ok := parsed[0][parser.KeyPrefix]
-					if ok {
-						parsed[0][slog.TimeKey] = prefix
-						delete(parsed[0], parser.KeyPrefix)
-					}
 
 					attrs, ok := parsed[0][parser.KeyAttrs]
 					if ok {
