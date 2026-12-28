@@ -2,17 +2,15 @@ package tlog
 
 import (
 	"bytes"
-	"encoding"
 	"fmt"
 	"io"
 	"log/slog"
-	"reflect"
 	"strconv"
 
 	"github.com/fatih/color"
 )
 
-func writeLevel(w io.Writer, buf []byte, level slog.Level) error {
+func writeLevel(w io.Writer, b []byte, level slog.Level) error {
 	var c *color.Color
 
 	switch {
@@ -29,28 +27,137 @@ func writeLevel(w io.Writer, buf []byte, level slog.Level) error {
 	c.SetWriter(w)
 	defer c.UnsetWriter(w)
 
-	buf = fmt.Appendf(buf[:0], "[%-5s]", level)
-	_, err := w.Write(buf)
+	b = fmt.Appendf(b[:0], "[%-5s]", level)
+	_, err := w.Write(b)
 	return err
 }
 
-func writeIndent(w io.Writer, unit string, depth int) error {
-	for range depth {
-		if _, err := io.WriteString(w, unit); err != nil {
+func writeAttr(w io.Writer, b []byte, attr slog.Attr, indent string, depth int, preWrite func(w io.Writer, b []byte) error) error {
+	attr.Value = attr.Value.Resolve()
+
+	if attr.Equal(slog.Attr{}) {
+		return nil
+	}
+
+	switch attr.Value.Kind() {
+	case slog.KindGroup:
+		offset := 0
+		if attr.Key != "" {
+			seen := false
+			parent := preWrite
+			preWrite = func(w io.Writer, b []byte) error {
+				if seen {
+					return nil
+				}
+				seen = true
+
+				if err := parent(w, b); err != nil {
+					return err
+				}
+
+				return writeKeyOnly(w, b, attr.Key, indent, depth)
+			}
+			offset = 1
+		}
+
+		for _, a := range attr.Value.Group() {
+			if err := writeAttr(w, b, a, indent, depth+offset, preWrite); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	case slog.KindBool:
+		if err := preWrite(w, b); err != nil {
 			return err
 		}
+
+		b = appendKey(b[:0], attr.Key)
+		bb := strconv.AppendBool(b[len(b):], attr.Value.Bool())
+		return writeKeyAndValueEncoded(w, b, bb, indent, depth)
+	case slog.KindDuration:
+		if err := preWrite(w, b); err != nil {
+			return err
+		}
+
+		b = appendKey(b[:0], attr.Key)
+		bb := append(b[len(b):], attr.Value.Duration().String()...)
+		return writeKeyAndValueEncoded(w, b, bb, indent, depth)
+	case slog.KindFloat64:
+		if err := preWrite(w, b); err != nil {
+			return err
+		}
+
+		b = appendKey(b[:0], attr.Key)
+		bb := strconv.AppendFloat(b[len(b):], attr.Value.Float64(), 'g', -1, 64)
+		return writeKeyAndValueEncoded(w, b, bb, indent, depth)
+	case slog.KindInt64:
+		if err := preWrite(w, b); err != nil {
+			return err
+		}
+
+		b = appendKey(b[:0], attr.Key)
+		bb := strconv.AppendInt(b[len(b):], attr.Value.Int64(), 10)
+		return writeKeyAndValueEncoded(w, b, bb, indent, depth)
+	case slog.KindString:
+		if err := preWrite(w, b); err != nil {
+			return err
+		}
+
+		b = appendKey(b[:0], attr.Key)
+		bb := append(b[len(b):], attr.Value.String()...)
+		return writeKeyAndValueEncoded(w, b, bb, indent, depth)
+	case slog.KindTime:
+		if err := preWrite(w, b); err != nil {
+			return err
+		}
+
+		b = appendKey(b[:0], attr.Key)
+		bb := attr.Value.Time().AppendFormat(b[len(b):], rfc3339Milli)
+		return writeKeyAndValueEncoded(w, b, bb, indent, depth)
+	case slog.KindUint64:
+		if err := preWrite(w, b); err != nil {
+			return err
+		}
+
+		b = appendKey(b[:0], attr.Key)
+		bb := strconv.AppendUint(b[len(b):], attr.Value.Uint64(), 10)
+		return writeKeyAndValueEncoded(w, b, bb, indent, depth)
+	default:
+		if err := preWrite(w, b); err != nil {
+			return err
+		}
+
+		return writeKeyAndValue(w, b, attr.Key, attr.Value.Any(), indent, depth)
 	}
-	return nil
 }
 
-func writeKeyOnly(w io.Writer, key, indent string, depth int) error {
+func writeKeyOnly(w io.Writer, b []byte, key, indent string, depth int) error {
+	b = appendKey(b[:0], key)
+	return writeKeyOnlyToLine(w, b, indent, depth)
+}
+
+func writeKeyAndValue(w io.Writer, b []byte, key string, value any, indent string, depth int) error {
+	b = appendKey(b[:0], key)
+	bb := appendAnyValue(b[len(b):], value)
+	return writeKeyAndValueEncoded(w, b, bb, indent, depth)
+}
+
+func writeKeyAndValueEncoded(w io.Writer, key, value []byte, indent string, depth int) error {
+	if bytes.ContainsRune(value, '\n') {
+		return writeToMultiLine(w, key, value, indent, depth)
+	}
+	return writeToLine(w, key, value, indent, depth)
+}
+
+func writeKeyOnlyToLine(w io.Writer, key []byte, indent string, depth int) error {
 	if err := writeIndent(w, indent, depth); err != nil {
 		return err
 	}
 
 	colorKey.SetWriter(w)
 
-	if _, err := io.WriteString(w, key); err != nil {
+	if _, err := w.Write(key); err != nil {
 		colorKey.UnsetWriter(w)
 		return err
 	}
@@ -61,14 +168,14 @@ func writeKeyOnly(w io.Writer, key, indent string, depth int) error {
 	return err
 }
 
-func writeToLine(w io.Writer, key string, value []byte, indent string, depth int) error {
+func writeToLine(w io.Writer, key, value []byte, indent string, depth int) error {
 	if err := writeIndent(w, indent, depth); err != nil {
 		return err
 	}
 
 	colorKey.SetWriter(w)
 
-	if _, err := io.WriteString(w, key); err != nil {
+	if _, err := w.Write(key); err != nil {
 		colorKey.UnsetWriter(w)
 		return err
 	}
@@ -87,8 +194,8 @@ func writeToLine(w io.Writer, key string, value []byte, indent string, depth int
 	return err
 }
 
-func writeToMultiLine(w io.Writer, key string, value []byte, indent string, depth int) error {
-	if err := writeKeyOnly(w, key, indent, depth); err != nil {
+func writeToMultiLine(w io.Writer, key, value []byte, indent string, depth int) error {
+	if err := writeKeyOnlyToLine(w, key, indent, depth); err != nil {
 		return err
 	}
 
@@ -122,145 +229,11 @@ func writeToMultiLine(w io.Writer, key string, value []byte, indent string, dept
 	return nil
 }
 
-func writeKeyAndStringValue(w io.Writer, key string, value []byte, indent string, depth int) error {
-	if bytes.ContainsRune(value, '\n') {
-		return writeToMultiLine(w, key, value, indent, depth)
+func writeIndent(w io.Writer, unit string, depth int) error {
+	for range depth {
+		if _, err := io.WriteString(w, unit); err != nil {
+			return err
+		}
 	}
-	return writeToLine(w, key, value, indent, depth)
-}
-
-func appendAnyValue(buf []byte, value any) (rb []byte) {
-	defer func() {
-		if r := recover(); r != nil {
-			if rv := reflect.ValueOf(value); rv.Kind() == reflect.Pointer && rv.IsNil() {
-				rb = append(buf[:0], "<nil>"...)
-				return
-			}
-
-			rb = fmt.Appendf(buf[:0], "!PANIC: %+v", r)
-			return
-		}
-	}()
-
-	switch v := value.(type) {
-	case encoding.TextAppender:
-		var err error
-		if buf, err = v.AppendText(buf[:0]); err != nil {
-			buf = fmt.Appendf(buf[:0], "!ERROR: %+v", err)
-			return buf
-		}
-		return buf
-	case encoding.TextMarshaler:
-		b, err := v.MarshalText()
-		if err != nil {
-			buf = fmt.Appendf(buf[:0], "!ERROR: %+v", err)
-			return buf
-		}
-		return b
-	case []byte:
-		buf = strconv.AppendQuote(buf[:0], string(v))
-		return buf
-	default:
-		buf = fmt.Appendf(buf[:0], "%+v", value)
-		return buf
-	}
-}
-
-func writeKeyAndAnyValue(w io.Writer, buf []byte, key string, value any, indent string, depth int) error {
-	buf = appendAnyValue(buf[:0], value)
-	return writeKeyAndStringValue(w, key, buf, indent, depth)
-}
-
-func writeAttr(w io.Writer, buf []byte, attr slog.Attr, indent string, depth int, preWrite func(w io.Writer) error) error {
-	attr.Value = attr.Value.Resolve()
-
-	if attr.Equal(slog.Attr{}) {
-		return nil
-	}
-
-	switch attr.Value.Kind() {
-	case slog.KindGroup:
-		offset := 0
-		if attr.Key != "" {
-			seen := false
-			parent := preWrite
-			preWrite = func(w io.Writer) error {
-				if seen {
-					return nil
-				}
-				seen = true
-
-				if err := parent(w); err != nil {
-					return err
-				}
-
-				return writeKeyOnly(w, attr.Key, indent, depth)
-			}
-
-			offset = 1
-		}
-
-		for _, a := range attr.Value.Group() {
-			if err := writeAttr(w, buf, a, indent, depth+offset, preWrite); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	case slog.KindBool:
-		if err := preWrite(w); err != nil {
-			return err
-		}
-
-		buf = strconv.AppendBool(buf[:0], attr.Value.Bool())
-		return writeKeyAndStringValue(w, attr.Key, buf, indent, depth)
-	case slog.KindDuration:
-		if err := preWrite(w); err != nil {
-			return err
-		}
-
-		buf = append(buf[:0], attr.Value.Duration().String()...)
-		return writeKeyAndStringValue(w, attr.Key, buf, indent, depth)
-	case slog.KindFloat64:
-		if err := preWrite(w); err != nil {
-			return err
-		}
-
-		buf = strconv.AppendFloat(buf[:0], attr.Value.Float64(), 'g', -1, 64)
-		return writeKeyAndStringValue(w, attr.Key, buf, indent, depth)
-	case slog.KindInt64:
-		if err := preWrite(w); err != nil {
-			return err
-		}
-
-		buf = strconv.AppendInt(buf[:0], attr.Value.Int64(), 10)
-		return writeKeyAndStringValue(w, attr.Key, buf, indent, depth)
-	case slog.KindString:
-		if err := preWrite(w); err != nil {
-			return err
-		}
-
-		buf = append(buf[:0], attr.Value.String()...)
-		return writeKeyAndStringValue(w, attr.Key, buf, indent, depth)
-	case slog.KindTime:
-		if err := preWrite(w); err != nil {
-			return err
-		}
-
-		buf = attr.Value.Time().AppendFormat(buf[:0], rfc3339Milli)
-		return writeKeyAndStringValue(w, attr.Key, buf, indent, depth)
-	case slog.KindUint64:
-		if err := preWrite(w); err != nil {
-			return err
-		}
-
-		buf = strconv.AppendUint(buf[:0], attr.Value.Uint64(), 10)
-		return writeKeyAndStringValue(w, attr.Key, buf, indent, depth)
-	default:
-		if err := preWrite(w); err != nil {
-			return err
-		}
-
-		return writeKeyAndAnyValue(w, buf, attr.Key, attr.Value.Any(), indent, depth)
-	}
+	return nil
 }

@@ -36,7 +36,7 @@ type Handler struct {
 	mu           *sync.Mutex
 	w            io.Writer
 	out          *bufio.Writer
-	buf          []byte
+	b            []byte
 }
 
 var _ slog.Handler = (*Handler)(nil)
@@ -55,8 +55,8 @@ func NewHandler(w io.Writer, opts ...HandlerOption) *Handler {
 		groups:       make([]string, 0),
 		mu:           &sync.Mutex{},
 		w:            w,
-		out:          bufio.NewWriter(w),
-		buf:          make([]byte, 0, 1024),
+		out:          bufio.NewWriterSize(w, 4096),
+		b:            make([]byte, 0, 2048),
 	}
 
 	for _, opt := range opts {
@@ -77,7 +77,7 @@ func (h *Handler) clone() *Handler {
 		mu:           h.mu,
 		w:            h.w,
 		out:          h.out,
-		buf:          h.buf,
+		b:            h.b,
 	}
 }
 
@@ -91,14 +91,14 @@ func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	h2 := h.clone()
 
 	seen := false
-	preWrite := func(w io.Writer) error {
+	preWrite := func(w io.Writer, b []byte) error {
 		if seen {
 			return nil
 		}
 		seen = true
 
 		for _, group := range h2.groups {
-			if err := writeKeyOnly(w, group, h2.indentUnit, h2.nGroups+1); err != nil {
+			if err := writeKeyOnly(w, b, group, h2.indentUnit, h2.nGroups+1); err != nil {
 				return err
 			}
 			h2.nGroups++
@@ -143,7 +143,7 @@ func (h *Handler) Handle(_ context.Context, r slog.Record) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	if err := h.handle(h.out, r, h.buf); err != nil {
+	if err := h.handle(h.out, h.b, r); err != nil {
 		h.out.Reset(h.w)
 		return err
 	}
@@ -156,12 +156,13 @@ func (h *Handler) Handle(_ context.Context, r slog.Record) error {
 	return nil
 }
 
-func (h *Handler) handle(w io.Writer, r slog.Record, buf []byte) error {
+func (h *Handler) handle(w io.Writer, b []byte, r slog.Record) error {
 	// Timestamp
 	if !r.Time.IsZero() {
 		colorTimestamp.SetWriter(w)
 
-		if _, err := w.Write(r.Time.AppendFormat(buf[:0], rfc3339Milli)); err != nil {
+		b = r.Time.AppendFormat(b[:0], rfc3339Milli)
+		if _, err := w.Write(b); err != nil {
 			colorTimestamp.UnsetWriter(w)
 			return err
 		}
@@ -189,8 +190,8 @@ func (h *Handler) handle(w io.Writer, r slog.Record, buf []byte) error {
 				return err
 			}
 
-			buf = strconv.AppendInt(buf[:0], int64(src.Line), 10)
-			if _, err := w.Write(buf); err != nil {
+			b = strconv.AppendInt(b[:0], int64(src.Line), 10)
+			if _, err := w.Write(b); err != nil {
 				colorSource.UnsetWriter(w)
 				return err
 			}
@@ -204,7 +205,7 @@ func (h *Handler) handle(w io.Writer, r slog.Record, buf []byte) error {
 	}
 
 	// Level
-	if err := writeLevel(w, buf, r.Level); err != nil {
+	if err := writeLevel(w, b, r.Level); err != nil {
 		return err
 	}
 
@@ -232,14 +233,14 @@ func (h *Handler) handle(w io.Writer, r slog.Record, buf []byte) error {
 	}
 
 	seen := false
-	preWrite := func(w io.Writer) error {
+	preWrite := func(w io.Writer, b []byte) error {
 		if seen {
 			return nil
 		}
 		seen = true
 
 		for i, group := range h.groups {
-			if err := writeKeyOnly(w, group, h.indentUnit, h.nGroups+i+1); err != nil {
+			if err := writeKeyOnly(w, b, group, h.indentUnit, h.nGroups+i+1); err != nil {
 				return err
 			}
 		}
@@ -250,7 +251,7 @@ func (h *Handler) handle(w io.Writer, r slog.Record, buf []byte) error {
 	var writeAttrErr error
 	depth := h.nGroups + len(h.groups) + 1
 	r.Attrs(func(a slog.Attr) bool {
-		if err := writeAttr(w, buf, a, h.indentUnit, depth, preWrite); err != nil {
+		if err := writeAttr(w, b, a, h.indentUnit, depth, preWrite); err != nil {
 			writeAttrErr = err
 			return false
 		}

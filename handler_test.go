@@ -345,7 +345,7 @@ line2
 					logger.Info("message", "", "x")
 				},
 				Want: `2000-01-01T00:00:00.000Z [INFO ] message
-  : x
+  "": x
 `,
 			},
 		})
