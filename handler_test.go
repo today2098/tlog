@@ -856,21 +856,24 @@ func TestHandler(t *testing.T) {
 	})
 
 	t.Run("Write error", func(t *testing.T) {
-		t.Run("Error is returned and next record is written cleanly", func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				w := &testutils.FailWriter{Fail: true}
-				h := tlog.NewHandler(w)
-				ctx := context.Background()
+		testutils.RunOutputTests(t, []*testutils.OutputTest{
+			{
+				Name: "Error is returned and next record is written cleanly",
+				F: func(t *testing.T, w io.Writer) {
+					fw := testutils.NewFailWriter(w)
+					h := tlog.NewHandler(fw)
+					ctx := context.Background()
 
-				err := h.Handle(ctx, slog.NewRecord(time.Now(), slog.LevelInfo, "message1", 0))
-				require.ErrorIs(t, err, testutils.ErrWrite)
+					fw.Fail = true
+					err := h.Handle(ctx, slog.NewRecord(time.Now(), slog.LevelInfo, "message1", 0))
+					require.ErrorIs(t, err, testutils.ErrWrite)
 
-				w.Fail = false
-				err = h.Handle(ctx, slog.NewRecord(time.Now(), slog.LevelInfo, "message2", 0))
-				require.NoError(t, err)
-
-				assert.Equal(t, "2000-01-01T00:00:00.000Z [INFO ] message2\n", w.Buf.String())
-			})
+					fw.Fail = false
+					err = h.Handle(ctx, slog.NewRecord(time.Now(), slog.LevelInfo, "message2", 0))
+					require.NoError(t, err)
+				},
+				Want: "2000-01-01T00:00:00.000Z [INFO ] message2\n",
+			},
 		})
 	})
 

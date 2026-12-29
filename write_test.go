@@ -23,7 +23,7 @@ func Test_writeTimestamp(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:    "Zero time",
+			name:    "Zero time is omitted",
 			b:       []byte("..."),
 			ts:      time.Time{},
 			want:    "",
@@ -71,14 +71,14 @@ func Test_writeSource(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:    "Nil source",
+			name:    "nil source is omitted",
 			b:       []byte("..."),
 			src:     nil,
 			want:    "",
 			wantErr: false,
 		},
 		{
-			name:    "Non-nil source",
+			name:    "Non-nil source is written as file:line",
 			b:       []byte("..."),
 			src:     &slog.Source{File: "/tmp/main.go", Line: 10},
 			want:    "/tmp/main.go:10 ",
@@ -147,7 +147,7 @@ func Test_writeLevel(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "INFO-1",
+			name:    "INFO-1 is written as DEBUG+3",
 			b:       []byte("..."),
 			level:   slog.LevelInfo - 1,
 			want:    "[DEBUG+3]",
@@ -196,7 +196,7 @@ func Test_writeMessage(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:    "Without newline",
+			name:    "Single-line message is written on one line",
 			b:       []byte("..."),
 			msg:     "message",
 			indent:  "  ",
@@ -204,7 +204,7 @@ func Test_writeMessage(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "With newline and 2-space indent",
+			name:    "Continuation line is indented by 2 spaces and marked with |",
 			b:       []byte("..."),
 			msg:     "line1\nline2",
 			indent:  "  ",
@@ -212,7 +212,7 @@ func Test_writeMessage(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "With newline and 4-space indent",
+			name:    "Continuation line is indented by 4 spaces and marked with |",
 			b:       []byte("..."),
 			msg:     "line1\nline2",
 			indent:  "    ",
@@ -250,7 +250,7 @@ func Test_writeAttr(t *testing.T) {
 		wantErr  bool
 	}{
 		{
-			name: "Any attribute without newline",
+			name: "Any attribute without newline is written on one line",
 			b:    []byte("..."),
 			attr: slog.Any("k", struct {
 				A string
@@ -263,7 +263,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name: "Any attribute with newline",
+			name: "Any attribute with newline is written on multiple lines",
 			b:    []byte("..."),
 			attr: slog.Any("k", struct {
 				A string
@@ -276,7 +276,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Bool attribute",
+			name:     "Bool attribute is written as true or false",
 			b:        []byte("..."),
 			attr:     slog.Bool("k", true),
 			indent:   "  ",
@@ -286,7 +286,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Duration attribute",
+			name:     "Duration attribute is written with units",
 			b:        []byte("..."),
 			attr:     slog.Duration("k", 1500*time.Millisecond),
 			indent:   "  ",
@@ -296,7 +296,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Float64 attribute",
+			name:     "Float64 attribute is written in decimal",
 			b:        []byte("..."),
 			attr:     slog.Float64("k", 1.5),
 			indent:   "  ",
@@ -306,7 +306,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Int64 attribute",
+			name:     "Negative Int64 attribute is written with a sign",
 			b:        []byte("..."),
 			attr:     slog.Int64("k", -1),
 			indent:   "  ",
@@ -316,7 +316,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "String attribute",
+			name:     "String attribute is written without quotes",
 			b:        []byte("..."),
 			attr:     slog.String("k", "string"),
 			indent:   "  ",
@@ -326,7 +326,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "String attribute with newline",
+			name:     "String attribute with newline is written on multiple lines",
 			b:        []byte("..."),
 			attr:     slog.String("k", "line1\nline2"),
 			indent:   "  ",
@@ -336,7 +336,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Time attribute",
+			name:     "Time attribute is written in RFC 3339 with milliseconds",
 			b:        []byte("..."),
 			attr:     slog.Time("k", time.Date(2026, 12, 31, 15, 0, 0, 1e6, time.UTC)),
 			indent:   "  ",
@@ -346,7 +346,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Uint64 attribute",
+			name:     "Maximum Uint64 attribute is written in full",
 			b:        []byte("..."),
 			attr:     slog.Uint64("k", math.MaxUint64),
 			indent:   "  ",
@@ -356,7 +356,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Group attribute",
+			name:     "Group attribute is written with nested members",
 			b:        []byte("..."),
 			attr:     slog.Group("g", slog.String("a", "x"), slog.Int("b", 1)),
 			indent:   "  ",
@@ -366,21 +366,20 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:   "Write by preWrite",
+			name:   "preWrite output precedes the attribute",
 			b:      []byte("..."),
-			attr:   slog.String("k", "v"),
+			attr:   slog.String("a", "x"),
 			indent: "  ",
 			depth:  1,
 			preWrite: func(w io.Writer, b []byte) error {
 				_, err := io.WriteString(w, "pre-written\n")
 				return err
 			},
-			want:    "pre-written\n  k: v\n",
+			want:    "pre-written\n  a: x\n",
 			wantErr: false,
 		},
 		{
-			// NOTE: Empty attributes should be ignored.
-			name:   "Empty attribute",
+			name:   "Empty attribute is ignored without calling preWrite",
 			b:      []byte("..."),
 			attr:   slog.Attr{},
 			indent: "  ",
@@ -393,7 +392,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:   "Empty group attribute",
+			name:   "Empty group attribute is ignored without calling preWrite",
 			b:      []byte("..."),
 			attr:   slog.Group("g"),
 			indent: "  ",
