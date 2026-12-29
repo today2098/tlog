@@ -29,7 +29,7 @@ func TestHandler(t *testing.T) {
 	t.Run("Record layout", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "No attributes writes only the header line",
+				Name: "Record without attributes is written as only the header line",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message")
@@ -828,7 +828,7 @@ func TestHandler(t *testing.T) {
 				},
 			},
 			{
-				Name: "AddSource(true) omits source when the record has no PC",
+				Name: "Source is omitted when the record has no PC",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.AddSource(true)))
 					r := slog.NewRecord(time.Now(), slog.LevelInfo, "message", 0)
@@ -856,32 +856,13 @@ func TestHandler(t *testing.T) {
 	})
 
 	t.Run("Write error", func(t *testing.T) {
-		t.Run("Error on flush is returned and next record is written cleanly", func(t *testing.T) {
+		t.Run("Error is returned and next record is written cleanly", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := &testutils.FailWriter{Fail: true}
 				h := tlog.NewHandler(w)
 				ctx := context.Background()
 
 				err := h.Handle(ctx, slog.NewRecord(time.Now(), slog.LevelInfo, "message1", 0))
-				require.ErrorIs(t, err, testutils.ErrWrite)
-
-				w.Fail = false
-				err = h.Handle(ctx, slog.NewRecord(time.Now(), slog.LevelInfo, "message2", 0))
-				require.NoError(t, err)
-
-				assert.Equal(t, "2000-01-01T00:00:00.000Z [INFO ] message2\n", w.Buf.String())
-			})
-		})
-
-		t.Run("Error before flush is returned and next record is written cleanly", func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				w := &testutils.FailWriter{Fail: true}
-				h := tlog.NewHandler(w)
-				ctx := context.Background()
-
-				r := slog.NewRecord(time.Now(), slog.LevelInfo, "message1", 0)
-				r.AddAttrs(slog.String("key", strings.Repeat("x", 8192)))
-				err := h.Handle(ctx, r)
 				require.ErrorIs(t, err, testutils.ErrWrite)
 
 				w.Fail = false
@@ -898,7 +879,7 @@ func TestHandler(t *testing.T) {
 
 		splitRecords := func(s string) []string {
 			var records []string
-			reHeader := regexp.MustCompile(`^2000-01-01T\d{2}:\d{2}:\d{2}\.\d{3}Z `)
+			reHeader := regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z `)
 			for line := range strings.Lines(s) {
 				if reHeader.MatchString(line) || len(records) == 0 {
 					records = append(records, line)
@@ -909,42 +890,22 @@ func TestHandler(t *testing.T) {
 			return records
 		}
 
-		t.Run("9-1. Same handler", func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				var buf bytes.Buffer
-				logger := slog.New(tlog.NewHandler(&buf))
-
-				want := make([]string, 0, n)
-				var wg sync.WaitGroup
-				for i := range n {
-					want = append(want, fmt.Sprintf("2000-01-01T00:00:00.000Z [INFO ] message\n  i: %d\n", i))
-					wg.Go(func() {
-						logger.Info("message", "i", i)
-					})
-				}
-				wg.Wait()
-
-				t.Logf("Actual written:\n%s\n", buf.String())
-				assert.ElementsMatch(t, want, splitRecords(buf.String()))
-			})
-		})
-
 		t.Run("Parent and derived handlers can log concurrently", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var buf bytes.Buffer
 				parent := slog.New(tlog.NewHandler(&buf))
 				child := parent.WithGroup("g").With("a", "x")
 
-				var Want []string
+				var want []string
 				var wg sync.WaitGroup
 				for i := range n {
 					if i%2 == 0 {
-						Want = append(Want, fmt.Sprintf("2000-01-01T00:00:00.000Z [INFO ] parent\n  i: %d\n", i))
+						want = append(want, fmt.Sprintf("2000-01-01T00:00:00.000Z [INFO ] parent\n  i: %d\n", i))
 						wg.Go(func() {
 							parent.Info("parent", "i", i)
 						})
 					} else {
-						Want = append(Want, fmt.Sprintf("2000-01-01T00:00:00.000Z [INFO ] child\n  g:\n    a: x\n    i: %d\n", i))
+						want = append(want, fmt.Sprintf("2000-01-01T00:00:00.000Z [INFO ] child\n  g:\n    a: x\n    i: %d\n", i))
 						wg.Go(func() {
 							child.Info("child", "i", i)
 						})
@@ -953,7 +914,7 @@ func TestHandler(t *testing.T) {
 				wg.Wait()
 
 				t.Logf("Actual written:\n%s\n", buf.String())
-				assert.ElementsMatch(t, Want, splitRecords(buf.String()))
+				assert.ElementsMatch(t, want, splitRecords(buf.String()))
 			})
 		})
 
@@ -962,25 +923,41 @@ func TestHandler(t *testing.T) {
 				var buf bytes.Buffer
 				parent := slog.New(tlog.NewHandler(&buf).WithGroup("g"))
 
-				var Want []string
+				var want []string
 				var wg sync.WaitGroup
 				for i := range n {
 					if i%2 == 0 {
-						Want = append(Want, fmt.Sprintf("2000-01-01T00:00:00.000Z [INFO ] parent\n  g:\n    i: %d\n", i))
+						want = append(want, fmt.Sprintf("2000-01-01T00:00:00.000Z [INFO ] parent\n  g:\n    i: %d\n", i))
 						wg.Go(func() {
 							parent.Info("parent", "i", i)
 						})
 					} else {
-						Want = append(Want, fmt.Sprintf("2000-01-01T00:00:00.000Z [INFO ] child\n  g:\n    k: %d\n", i))
+						want = append(want, fmt.Sprintf("2000-01-01T00:00:00.000Z [INFO ] child\n  g:\n    i: %d\n", i))
 						wg.Go(func() {
-							parent.With("k", i).Info("child")
+							parent.With("i", i).Info("child")
 						})
 					}
 				}
 				wg.Wait()
 
 				t.Logf("Actual written:\n%s\n", buf.String())
-				assert.ElementsMatch(t, Want, splitRecords(buf.String()))
+				assert.ElementsMatch(t, want, splitRecords(buf.String()))
+			})
+		})
+
+		// NOTE: If Handle holds the lock while formatting, this test hangs
+		// until the go test timeout instead of failing.
+		t.Run("Value can log with the same logger while being formatted", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var buf bytes.Buffer
+				logger := slog.New(tlog.NewHandler(&buf))
+				logger.Info("outer", "a", testutils.NewLoggingStringer("x", logger))
+
+				want := `2000-01-01T00:00:00.000Z [INFO ] inner
+2000-01-01T00:00:00.000Z [INFO ] outer
+  a: x
+`
+				assert.Equal(t, want, buf.String())
 			})
 		})
 	})
@@ -1031,135 +1008,74 @@ func TestHandler_Slogtest(t *testing.T) {
 }
 
 func BenchmarkHandler(b *testing.B) {
-	b.Run("No attributes", func(b *testing.B) {
-		f := func(b *testing.B, h slog.Handler) {
-			l := slog.New(h)
-			b.ResetTimer()
-			for b.Loop() {
-				l.Info("message")
-			}
-		}
-		b.Run("slog.TextHandler", func(b *testing.B) {
-			h := slog.NewTextHandler(io.Discard, nil)
-			f(b, h)
-		})
-		b.Run("slog.JSONHandler", func(b *testing.B) {
-			h := slog.NewJSONHandler(io.Discard, nil)
-			f(b, h)
-		})
-		b.Run("tlog.Handler", func(b *testing.B) {
-			h := tlog.NewHandler(io.Discard)
-			f(b, h)
-		})
-	})
+	handlers := []struct {
+		name string
+		h    slog.Handler
+	}{
+		{
+			name: "slog.TextHandler",
+			h:    slog.NewTextHandler(io.Discard, nil),
+		},
+		{
+			name: "slog.JSONHandler",
+			h:    slog.NewJSONHandler(io.Discard, nil),
+		},
+		{
+			name: "tlog.Handler",
+			h:    tlog.NewHandler(io.Discard),
+		},
+	}
+	benchmarks := []struct {
+		name   string
+		derive func(slog.Handler) slog.Handler
+		log    func(*slog.Logger)
+	}{
+		{
+			name:   "No attributes",
+			derive: func(h slog.Handler) slog.Handler { return h },
+			log:    func(l *slog.Logger) { l.Info("message") },
+		},
+		{
+			name:   "One attribute",
+			derive: func(h slog.Handler) slog.Handler { return h },
+			log:    func(l *slog.Logger) { l.Info("message", "a", "x") },
+		},
+		{
+			name:   "Group",
+			derive: func(h slog.Handler) slog.Handler { return h },
+			log:    func(l *slog.Logger) { l.Info("message", slog.Group("g", "a", "x")) },
+		},
+		{
+			name:   "Multiline value",
+			derive: func(h slog.Handler) slog.Handler { return h },
+			log:    func(l *slog.Logger) { l.Info("message", "a", "line1\nline2") },
+		},
+		{
+			name: "WithAttrs",
+			derive: func(h slog.Handler) slog.Handler {
+				return h.WithAttrs([]slog.Attr{slog.String("a", "x"), slog.Int("b", 2)})
+			},
+			log: func(l *slog.Logger) { l.Info("message", "c", "y") },
+		},
+		{
+			name:   "WithGroup",
+			derive: func(h slog.Handler) slog.Handler { return h.WithGroup("g") },
+			log:    func(l *slog.Logger) { l.Info("message", "a", "x") },
+		},
+	}
+	for _, bb := range benchmarks {
+		b.Run(bb.name, func(b *testing.B) {
+			for _, hh := range handlers {
+				b.Run(hh.name, func(b *testing.B) {
+					h := bb.derive(hh.h)
+					logger := slog.New(h)
 
-	b.Run("One attribute", func(b *testing.B) {
-		f := func(b *testing.B, h slog.Handler) {
-			l := slog.New(h)
-			b.ResetTimer()
-			for b.Loop() {
-				l.Info("message", "a", "x")
+					b.ReportAllocs()
+					for b.Loop() {
+						bb.log(logger)
+					}
+				})
 			}
-		}
-		b.Run("slog.TextHandler", func(b *testing.B) {
-			h := slog.NewTextHandler(io.Discard, nil)
-			f(b, h)
 		})
-		b.Run("slog.JSONHandler", func(b *testing.B) {
-			h := slog.NewJSONHandler(io.Discard, nil)
-			f(b, h)
-		})
-		b.Run("tlog.Handler", func(b *testing.B) {
-			h := tlog.NewHandler(io.Discard)
-			f(b, h)
-		})
-	})
-
-	b.Run("Group attribute", func(b *testing.B) {
-		f := func(b *testing.B, h slog.Handler) {
-			l := slog.New(h)
-			b.ResetTimer()
-			for b.Loop() {
-				l.Info("message", slog.Group("g", "a", "x"))
-			}
-		}
-		b.Run("slog.TextHandler", func(b *testing.B) {
-			h := slog.NewTextHandler(io.Discard, nil)
-			f(b, h)
-		})
-		b.Run("slog.JSONHandler", func(b *testing.B) {
-			h := slog.NewJSONHandler(io.Discard, nil)
-			f(b, h)
-		})
-		b.Run("tlog.Handler", func(b *testing.B) {
-			h := tlog.NewHandler(io.Discard)
-			f(b, h)
-		})
-	})
-
-	b.Run("String attribute with newline", func(b *testing.B) {
-		f := func(b *testing.B, h slog.Handler) {
-			l := slog.New(h)
-			b.ResetTimer()
-			for b.Loop() {
-				l.Info("message", "key", "line1\nline2")
-			}
-		}
-		b.Run("slog.TextHandler", func(b *testing.B) {
-			h := slog.NewTextHandler(io.Discard, nil)
-			f(b, h)
-		})
-		b.Run("slog.JSONHandler", func(b *testing.B) {
-			h := slog.NewJSONHandler(io.Discard, nil)
-			f(b, h)
-		})
-		b.Run("tlog.Handler", func(b *testing.B) {
-			h := tlog.NewHandler(io.Discard)
-			f(b, h)
-		})
-	})
-
-	b.Run("WithAttrs", func(b *testing.B) {
-		f := func(b *testing.B, h slog.Handler) {
-			l := slog.New(h)
-			b.ResetTimer()
-			for b.Loop() {
-				l.Info("message", "c", "y")
-			}
-		}
-		b.Run("slog.TextHandler", func(b *testing.B) {
-			h := slog.NewTextHandler(io.Discard, nil).WithAttrs([]slog.Attr{slog.String("a", "x"), slog.Int("b", 2)})
-			f(b, h)
-		})
-		b.Run("slog.JSONHandler", func(b *testing.B) {
-			h := slog.NewJSONHandler(io.Discard, nil).WithAttrs([]slog.Attr{slog.String("a", "x"), slog.Int("b", 2)})
-			f(b, h)
-		})
-		b.Run("tlog.Handler", func(b *testing.B) {
-			h := tlog.NewHandler(io.Discard).WithAttrs([]slog.Attr{slog.String("a", "x"), slog.Int("b", 2)})
-			f(b, h)
-		})
-	})
-
-	b.Run("WithGroup", func(b *testing.B) {
-		f := func(b *testing.B, h slog.Handler) {
-			l := slog.New(h)
-			b.ResetTimer()
-			for b.Loop() {
-				l.Info("message", "a", "x")
-			}
-		}
-		b.Run("slog.TextHandler", func(b *testing.B) {
-			h := slog.NewTextHandler(io.Discard, nil).WithGroup("g")
-			f(b, h)
-		})
-		b.Run("slog.JSONHandler", func(b *testing.B) {
-			h := slog.NewJSONHandler(io.Discard, nil).WithGroup("g")
-			f(b, h)
-		})
-		b.Run("tlog.Handler", func(b *testing.B) {
-			h := tlog.NewHandler(io.Discard).WithGroup("g")
-			f(b, h)
-		})
-	})
+	}
 }

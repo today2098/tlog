@@ -4,7 +4,6 @@
 package tlog
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"io"
@@ -31,8 +30,6 @@ type Handler struct {
 	groups       []string
 	mu           *sync.Mutex
 	w            io.Writer
-	out          *bufio.Writer
-	b            []byte
 }
 
 var _ slog.Handler = (*Handler)(nil)
@@ -51,8 +48,6 @@ func NewHandler(w io.Writer, opts ...HandlerOption) *Handler {
 		groups:       make([]string, 0),
 		mu:           &sync.Mutex{},
 		w:            w,
-		out:          bufio.NewWriterSize(w, 4096),
-		b:            make([]byte, 0, 2048),
 	}
 
 	for _, opt := range opts {
@@ -72,8 +67,6 @@ func (h *Handler) clone() *Handler {
 		groups:       slices.Clip(h.groups),
 		mu:           h.mu,
 		w:            h.w,
-		out:          h.out,
-		b:            h.b,
 	}
 }
 
@@ -136,20 +129,18 @@ func (h *Handler) Enabled(_ context.Context, l slog.Level) bool {
 // Handle formats its argument [slog.Record] as text, indenting attributes
 // according to their group nesting.
 func (h *Handler) Handle(_ context.Context, r slog.Record) error {
+	buf := formatBufferPool.Get().(*formatBuffer)
+	defer buf.free()
+
+	if err := h.handle(&buf.out, buf.scratch, r); err != nil {
+		return err
+	}
+
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	if err := h.handle(h.out, h.b, r); err != nil {
-		h.out.Reset(h.w)
-		return err
-	}
-
-	if err := h.out.Flush(); err != nil {
-		h.out.Reset(h.w)
-		return err
-	}
-
-	return nil
+	_, err := h.w.Write(buf.out.Bytes())
+	return err
 }
 
 func (h *Handler) handle(w io.Writer, b []byte, r slog.Record) error {

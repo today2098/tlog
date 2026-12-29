@@ -73,6 +73,25 @@ func (PanicStringer) String() string {
 	panic("boom")
 }
 
+type LoggingStringer struct {
+	s      string
+	logger *slog.Logger
+}
+
+var _ fmt.Stringer = (*LoggingStringer)(nil)
+
+func NewLoggingStringer(s string, logger *slog.Logger) *LoggingStringer {
+	return &LoggingStringer{
+		s:      s,
+		logger: logger,
+	}
+}
+
+func (s *LoggingStringer) String() string {
+	s.logger.Info("inner")
+	return s.s
+}
+
 type StringLogValuer struct{}
 
 var _ slog.LogValuer = (*StringLogValuer)(nil)
