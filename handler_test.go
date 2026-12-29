@@ -812,6 +812,34 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
+				Name: "WithIndent(0) uses one space per level",
+				F: func(t *testing.T, w io.Writer) {
+					h := tlog.NewHandler(w, tlog.WithIndent(0)).WithGroup("g").WithAttrs([]slog.Attr{slog.Int("a", 1)}).WithGroup("h")
+					logger := slog.New(h)
+					logger.Info("message", "b", 2)
+				},
+				Want: `2000-01-01T00:00:00.000Z [INFO ] message
+ g:
+  a: 1
+  h:
+   b: 2
+`,
+			},
+			{
+				Name: "WithIndent(-1) uses one space per level",
+				F: func(t *testing.T, w io.Writer) {
+					h := tlog.NewHandler(w, tlog.WithIndent(-1)).WithGroup("g").WithAttrs([]slog.Attr{slog.Int("a", 1)}).WithGroup("h")
+					logger := slog.New(h)
+					logger.Info("message", "b", 2)
+				},
+				Want: `2000-01-01T00:00:00.000Z [INFO ] message
+ g:
+  a: 1
+  h:
+   b: 2
+`,
+			},
+			{
 				Name: "AddSource(true) writes file and line before the level",
 				F: func(t *testing.T, _ io.Writer) {
 					var buf bytes.Buffer

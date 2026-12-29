@@ -5,10 +5,10 @@ import (
 	"strings"
 )
 
-// WithLevel specifies the minimum record level that will be logged.
+// WithLevel specifies the minimum level of the records to log. If level is
+// nil, [slog.LevelInfo] is used.
 //
-// If level is nil, or if WithLevel is not used, the handler uses
-// [slog.LevelInfo].
+// The default is [slog.LevelInfo].
 func WithLevel(level slog.Leveler) HandlerOption {
 	return func(h *Handler) {
 		if level == nil {
@@ -19,10 +19,10 @@ func WithLevel(level slog.Leveler) HandlerOption {
 	}
 }
 
-// AddSource specifies whether the handler computes the source code position
+// AddSource specifies whether to write the source position (file:line)
 // of the log statement.
 //
-// If AddSource is not used, the source position is not written.
+// The default is false.
 func AddSource(enabled bool) HandlerOption {
 	return func(h *Handler) {
 		h.addSource = enabled
@@ -30,11 +30,14 @@ func AddSource(enabled bool) HandlerOption {
 }
 
 // WithIndent specifies the number of spaces per nesting level.
-// Use at least one, or nesting is not visible in the output.
+// If indent is less than one, one space is used.
 //
-// Default is two spaces.
+// The default is two spaces.
 func WithIndent(indent int) HandlerOption {
 	return func(h *Handler) {
+		if indent < 1 {
+			indent = 1
+		}
 		h.indentUnit = strings.Repeat(" ", indent)
 	}
 }
