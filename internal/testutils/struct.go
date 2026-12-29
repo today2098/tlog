@@ -15,19 +15,19 @@ func (TextAppender) AppendText(b []byte) ([]byte, error) {
 	return append(b, "text"...), nil
 }
 
-type TextAppenderE struct{}
+type ErrorTextAppender struct{}
 
-var _ encoding.TextAppender = (*TextAppenderE)(nil)
+var _ encoding.TextAppender = (*ErrorTextAppender)(nil)
 
-func (TextAppenderE) AppendText(b []byte) ([]byte, error) {
+func (ErrorTextAppender) AppendText(b []byte) ([]byte, error) {
 	return nil, errors.New("boom")
 }
 
-type TextAppenderP struct{}
+type PanicTextAppender struct{}
 
-var _ encoding.TextAppender = (*TextAppenderP)(nil)
+var _ encoding.TextAppender = (*PanicTextAppender)(nil)
 
-func (TextAppenderP) AppendText(b []byte) ([]byte, error) {
+func (PanicTextAppender) AppendText(b []byte) ([]byte, error) {
 	panic("boom")
 }
 
@@ -39,37 +39,37 @@ func (TextMarshaler) MarshalText() ([]byte, error) {
 	return []byte("text"), nil
 }
 
-type TextMarshalerE struct{}
+type ErrorTextMarshaler struct{}
 
-var _ encoding.TextMarshaler = (*TextMarshalerE)(nil)
+var _ encoding.TextMarshaler = (*ErrorTextMarshaler)(nil)
 
-func (TextMarshalerE) MarshalText() ([]byte, error) {
+func (ErrorTextMarshaler) MarshalText() ([]byte, error) {
 	return nil, errors.New("boom")
 }
 
-type TextMarshalerP struct{}
+type PanicTextMarshaler struct{}
 
-var _ encoding.TextMarshaler = (*TextMarshalerP)(nil)
+var _ encoding.TextMarshaler = (*PanicTextMarshaler)(nil)
 
-func (TextMarshalerP) MarshalText() ([]byte, error) {
+func (PanicTextMarshaler) MarshalText() ([]byte, error) {
 	panic("boom")
 }
 
-type StringerPtr struct {
+type PtrStringer struct {
 	S string
 }
 
-var _ fmt.Stringer = (*StringerPtr)(nil)
+var _ fmt.Stringer = (*PtrStringer)(nil)
 
-func (p *StringerPtr) String() string {
+func (p *PtrStringer) String() string {
 	return p.S
 }
 
-type StringerP struct{}
+type PanicStringer struct{}
 
-var _ fmt.Stringer = (*StringerP)(nil)
+var _ fmt.Stringer = (*PanicStringer)(nil)
 
-func (StringerP) String() string {
+func (PanicStringer) String() string {
 	panic("boom")
 }
 

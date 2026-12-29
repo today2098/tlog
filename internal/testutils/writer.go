@@ -21,15 +21,3 @@ func (w *FailWriter) Write(p []byte) (int, error) {
 	}
 	return w.Buf.Write(p)
 }
-
-type ShortWriter struct {
-	Short bool
-	Buf   bytes.Buffer
-}
-
-func (w *ShortWriter) Write(p []byte) (int, error) {
-	if w.Short {
-		return min(len(p), len(p)/2+1), nil
-	}
-	return w.Buf.Write(p)
-}

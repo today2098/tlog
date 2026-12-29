@@ -17,64 +17,63 @@ func Test_appendKey(t *testing.T) {
 		want []byte
 	}{
 		{
-			name: "Empty",
+			name: "Plain string is written as is",
 			b:    []byte("..."),
-			s:    ``,
+			s:    "abcde",
+			want: []byte(`abcde`),
+		},
+		{
+			name: "Printable non-ASCII key is written as is",
+			b:    []byte("..."),
+			s:    "あいうえお",
+			want: []byte(`あいうえお`),
+		},
+		{
+			name: "Empty string is quoted",
+			b:    []byte("..."),
+			s:    "",
 			want: []byte(`""`),
 		},
 		{
-			name: "Starts with double quote",
+			name: "Leading double quote is quoted and escaped",
 			b:    []byte("..."),
-			s:    `"key`,
-			want: []byte(`"\"key"`),
+			s:    `"abcde`,
+			want: []byte(`"\"abcde"`),
 		},
 		{
-			name: "Has '|' prefix followed by space",
+			name: "Leading vertical bar is quoted",
 			b:    []byte("..."),
-			s:    `| key`,
-			want: []byte(`"| key"`),
+			s:    "|abcde",
+			want: []byte(`"|abcde"`),
 		},
 		{
-			name: "Has '|' prefix followed by non-space character",
-			b:    []byte("..."),
-			s:    `|key`,
-			want: []byte(`|key`),
-		},
-		{
-			name: "Has invalid UTF-8",
+			name: "Invalid UTF-8 is quoted and escaped",
 			b:    []byte("..."),
 			s:    "a\xffb",
 			want: []byte(`"a\xffb"`),
 		},
 		{
-			name: "Has space",
+			name: "Space is quoted",
 			b:    []byte("..."),
-			s:    `a b`,
+			s:    "a b",
 			want: []byte(`"a b"`),
 		},
 		{
-			name: "Has newline",
+			name: "Newline is quoted and escaped",
 			b:    []byte("..."),
 			s:    "a\nb",
 			want: []byte(`"a\nb"`),
 		},
 		{
-			name: "Has control character",
+			name: "Control character is quoted and escaped",
 			b:    []byte("..."),
 			s:    "a\x00b",
 			want: []byte(`"a\x00b"`),
-		},
-		{
-			name: "Has no special characters",
-			b:    []byte("..."),
-			s:    "key",
-			want: []byte(`key`),
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := appendKey(tt.b, tt.s)
-			t.Logf("Actual: %s", got)
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -89,39 +88,39 @@ func Test_appendAnyValue(t *testing.T) {
 		want []byte
 	}{
 		{
-			name: "encoding.TextAppender",
+			name: "encoding.TextAppender uses AppendText",
 			b:    []byte("..."),
 			a:    testutils.TextAppender{},
 			want: []byte(`text`),
 		},
 		{
-			name: "encoding.TextAppender with error",
+			name: "encoding.TextAppender error is prefixed with !ERROR",
 			b:    []byte("..."),
-			a:    testutils.TextAppenderE{},
+			a:    testutils.ErrorTextAppender{},
 			want: []byte(`!ERROR: boom`),
 		},
 		{
-			name: "encoding.TextAppender with panic",
+			name: "encoding.TextAppender panic is prefixed with !PANIC",
 			b:    []byte("..."),
-			a:    testutils.TextAppenderP{},
+			a:    testutils.PanicTextAppender{},
 			want: []byte(`!PANIC: boom`),
 		},
 		{
-			name: "encoding.TextMarshaler",
+			name: "encoding.TextMarshaler uses MarshalText",
 			b:    []byte("..."),
 			a:    testutils.TextMarshaler{},
 			want: []byte(`text`),
 		},
 		{
-			name: "encoding.TextMarshaler with error",
+			name: "encoding.TextMarshaler error is prefixed with !ERROR",
 			b:    []byte("..."),
-			a:    testutils.TextMarshalerE{},
+			a:    testutils.ErrorTextMarshaler{},
 			want: []byte(`!ERROR: boom`),
 		},
 		{
-			name: "encoding.TextMarshaler with panic",
+			name: "encoding.TextMarshaler panic is prefixed with !PANIC",
 			b:    []byte("..."),
-			a:    testutils.TextMarshalerP{},
+			a:    testutils.PanicTextMarshaler{},
 			want: []byte(`!PANIC: boom`),
 		},
 		{
@@ -131,40 +130,45 @@ func Test_appendAnyValue(t *testing.T) {
 			want: []byte(`"bytes"`),
 		},
 		{
-			name: "[]byte with control character",
+			name: "Control character in []byte is escaped",
 			b:    []byte("..."),
 			a:    []byte{'a', 'b', 'c', '\x00', 'd'},
 			want: []byte(`"abc\x00d"`),
 		},
 		{
-			name: "fmt.Stringer",
+			name: "fmt.Stringer uses String",
 			b:    []byte("..."),
-			a:    &testutils.StringerPtr{S: "stringer"},
+			a:    &testutils.PtrStringer{S: "stringer"},
 			want: []byte(`stringer`),
 		},
 		{
-			name: "fmt.Stringer with panic",
+			name: "fmt.Stringer panic is reported by fmt",
 			b:    []byte("..."),
-			a:    testutils.StringerP{},
+			a:    testutils.PanicStringer{},
 			want: []byte(`%!v(PANIC=String method: boom)`),
 		},
 		{
-			name: "error",
+			name: "error uses Error",
 			b:    []byte("..."),
 			a:    errors.New("some error"),
 			want: []byte(`some error`),
 		},
 		{
-			name: "nil",
+			name: "nil is written as <nil>",
 			b:    []byte("..."),
 			a:    nil,
+			want: []byte(`<nil>`),
+		},
+		{
+			name: "nil pointer is written as <nil>",
+			b:    []byte("..."),
+			a:    (*testutils.TextAppender)(nil),
 			want: []byte(`<nil>`),
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := appendAnyValue(tt.b, tt.a)
-			t.Logf("Actual: %s", got)
 			assert.Equal(t, tt.want, got)
 		})
 	}

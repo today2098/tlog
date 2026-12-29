@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
-	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -55,7 +54,7 @@ func needsQuoting(s string) bool {
 		return true
 	}
 
-	if strings.HasPrefix(s, `"`) || strings.HasPrefix(s, `| `) {
+	if s[0] == '"' || s[0] == '|' {
 		return true
 	}
 

@@ -2,6 +2,7 @@ package testutils
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"testing"
 	"testing/synctest"
@@ -18,8 +19,12 @@ type OutputTest struct {
 }
 
 func RunOutputTest(t *testing.T, test *OutputTest) {
+	t.Helper()
+
 	t.Run(test.Name, func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
+			t.Helper()
+
 			var buf bytes.Buffer
 			test.F(t, &buf)
 
@@ -30,7 +35,10 @@ func RunOutputTest(t *testing.T, test *OutputTest) {
 }
 
 func RunOutputTests(t *testing.T, tests []*OutputTest) {
-	for _, tt := range tests {
+	t.Helper()
+
+	for i, tt := range tests {
+		tt.Name = fmt.Sprintf("%02d. %s", i+1, tt.Name)
 		RunOutputTest(t, tt)
 	}
 }

@@ -10,14 +10,10 @@ import (
 	"io"
 	"log/slog"
 	"slices"
-	"strconv"
 	"sync"
 )
 
-const (
-	defaultLevel = slog.LevelInfo
-	rfc3339Milli = "2006-01-02T15:04:05.000Z07:00"
-)
+const defaultLevel = slog.LevelInfo
 
 // Handler is a [slog.Handler] that writes [slog.Record] to an [io.Writer]
 // as human-readable text, indenting attributes according to the nesting depth
@@ -158,49 +154,14 @@ func (h *Handler) Handle(_ context.Context, r slog.Record) error {
 
 func (h *Handler) handle(w io.Writer, b []byte, r slog.Record) error {
 	// Timestamp
-	if !r.Time.IsZero() {
-		colorTimestamp.SetWriter(w)
-
-		b = r.Time.AppendFormat(b[:0], rfc3339Milli)
-		if _, err := w.Write(b); err != nil {
-			colorTimestamp.UnsetWriter(w)
-			return err
-		}
-
-		colorTimestamp.UnsetWriter(w)
-
-		if _, err := io.WriteString(w, " "); err != nil {
-			return err
-		}
+	if err := writeTimestamp(w, b, r.Time); err != nil {
+		return err
 	}
 
 	// Source
 	if h.addSource {
-		src := r.Source()
-		if src != nil {
-			colorSource.SetWriter(w)
-
-			if _, err := io.WriteString(w, src.File); err != nil {
-				colorSource.UnsetWriter(w)
-				return err
-			}
-
-			if _, err := io.WriteString(w, ":"); err != nil {
-				colorSource.UnsetWriter(w)
-				return err
-			}
-
-			b = strconv.AppendInt(b[:0], int64(src.Line), 10)
-			if _, err := w.Write(b); err != nil {
-				colorSource.UnsetWriter(w)
-				return err
-			}
-
-			colorSource.UnsetWriter(w)
-
-			if _, err := io.WriteString(w, " "); err != nil {
-				return err
-			}
+		if err := writeSource(w, b, r.Source()); err != nil {
+			return err
 		}
 	}
 
@@ -209,16 +170,8 @@ func (h *Handler) handle(w io.Writer, b []byte, r slog.Record) error {
 		return err
 	}
 
-	if _, err := io.WriteString(w, " "); err != nil {
-		return err
-	}
-
 	// Message
-	if _, err := io.WriteString(w, r.Message); err != nil {
-		return err
-	}
-
-	if _, err := io.WriteString(w, "\n"); err != nil {
+	if err := writeMessage(w, b, r.Message, h.indentUnit); err != nil {
 		return err
 	}
 

@@ -6,9 +6,55 @@ import (
 	"io"
 	"log/slog"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/fatih/color"
 )
+
+const rfc3339Milli = "2006-01-02T15:04:05.000Z07:00"
+
+func writeTimestamp(w io.Writer, b []byte, ts time.Time) error {
+	if ts.IsZero() {
+		return nil
+	}
+
+	colorTimestamp.SetWriter(w)
+	defer colorTimestamp.UnsetWriter(w)
+
+	b = ts.AppendFormat(b[:0], rfc3339Milli)
+	if _, err := w.Write(b); err != nil {
+		return err
+	}
+
+	_, err := io.WriteString(w, " ")
+	return err
+}
+
+func writeSource(w io.Writer, b []byte, src *slog.Source) error {
+	if src == nil {
+		return nil
+	}
+
+	colorSource.SetWriter(w)
+	defer colorSource.UnsetWriter(w)
+
+	if _, err := io.WriteString(w, src.File); err != nil {
+		return err
+	}
+
+	if _, err := io.WriteString(w, ":"); err != nil {
+		return err
+	}
+
+	b = strconv.AppendInt(b[:0], int64(src.Line), 10)
+	if _, err := w.Write(b); err != nil {
+		return err
+	}
+
+	_, err := io.WriteString(w, " ")
+	return err
+}
 
 func writeLevel(w io.Writer, b []byte, level slog.Level) error {
 	var c *color.Color
@@ -30,6 +76,29 @@ func writeLevel(w io.Writer, b []byte, level slog.Level) error {
 	b = fmt.Appendf(b[:0], "[%-5s]", level)
 	_, err := w.Write(b)
 	return err
+}
+
+func writeMessage(w io.Writer, b []byte, msg string, indent string) error {
+	if _, err := io.WriteString(w, " "); err != nil {
+		return err
+	}
+
+	first, rest, multiline := strings.Cut(msg, "\n")
+
+	if _, err := io.WriteString(w, first); err != nil {
+		return err
+	}
+
+	if _, err := io.WriteString(w, "\n"); err != nil {
+		return err
+	}
+
+	if !multiline {
+		return nil
+	}
+
+	b = append(b[:0], rest...)
+	return writeValueToMultiLine(w, b, indent, 1)
 }
 
 func writeAttr(w io.Writer, b []byte, attr slog.Attr, indent string, depth int, preWrite func(w io.Writer, b []byte) error) error {
@@ -145,9 +214,13 @@ func writeKeyAndValue(w io.Writer, b []byte, key string, value any, indent strin
 
 func writeKeyAndValueEncoded(w io.Writer, key, value []byte, indent string, depth int) error {
 	if bytes.ContainsRune(value, '\n') {
-		return writeToMultiLine(w, key, value, indent, depth)
+		if err := writeKeyOnlyToLine(w, key, indent, depth); err != nil {
+			return err
+		}
+		return writeValueToMultiLine(w, value, indent, depth+1)
 	}
-	return writeToLine(w, key, value, indent, depth)
+
+	return writeKeyAndValueToLine(w, key, value, indent, depth)
 }
 
 func writeKeyOnlyToLine(w io.Writer, key []byte, indent string, depth int) error {
@@ -155,32 +228,22 @@ func writeKeyOnlyToLine(w io.Writer, key []byte, indent string, depth int) error
 		return err
 	}
 
-	colorKey.SetWriter(w)
-
-	if _, err := w.Write(key); err != nil {
-		colorKey.UnsetWriter(w)
+	if err := writeKey(w, key); err != nil {
 		return err
 	}
-
-	colorKey.UnsetWriter(w)
 
 	_, err := io.WriteString(w, ":\n")
 	return err
 }
 
-func writeToLine(w io.Writer, key, value []byte, indent string, depth int) error {
+func writeKeyAndValueToLine(w io.Writer, key, value []byte, indent string, depth int) error {
 	if err := writeIndent(w, indent, depth); err != nil {
 		return err
 	}
 
-	colorKey.SetWriter(w)
-
-	if _, err := w.Write(key); err != nil {
-		colorKey.UnsetWriter(w)
+	if err := writeKey(w, key); err != nil {
 		return err
 	}
-
-	colorKey.UnsetWriter(w)
 
 	if _, err := io.WriteString(w, ": "); err != nil {
 		return err
@@ -194,13 +257,9 @@ func writeToLine(w io.Writer, key, value []byte, indent string, depth int) error
 	return err
 }
 
-func writeToMultiLine(w io.Writer, key, value []byte, indent string, depth int) error {
-	if err := writeKeyOnlyToLine(w, key, indent, depth); err != nil {
-		return err
-	}
-
+func writeValueToMultiLine(w io.Writer, value []byte, indent string, depth int) error {
 	for line := range bytes.SplitSeq(value, []byte{'\n'}) {
-		if err := writeIndent(w, indent, depth+1); err != nil {
+		if err := writeIndent(w, indent, depth); err != nil {
 			return err
 		}
 
@@ -236,4 +295,12 @@ func writeIndent(w io.Writer, unit string, depth int) error {
 		}
 	}
 	return nil
+}
+
+func writeKey(w io.Writer, key []byte) error {
+	colorKey.SetWriter(w)
+	defer colorKey.UnsetWriter(w)
+
+	_, err := w.Write(key)
+	return err
 }
