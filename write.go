@@ -2,7 +2,6 @@ package tlog
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"log/slog"
 	"strconv"
@@ -73,8 +72,20 @@ func writeLevel(w io.Writer, b []byte, level slog.Level) error {
 	c.SetWriter(w)
 	defer c.UnsetWriter(w)
 
-	b = fmt.Appendf(b[:0], "[%-5s]", level)
-	_, err := w.Write(b)
+	b = append(b[:0], '[')
+
+	var err error
+	if b, err = level.AppendText(b); err != nil {
+		return err
+	}
+
+	for len(b) < 6 {
+		b = append(b, ' ')
+	}
+
+	b = append(b, ']')
+
+	_, err = w.Write(b)
 	return err
 }
 
