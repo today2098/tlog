@@ -1073,10 +1073,20 @@ func BenchmarkHandler(b *testing.B) {
 					h := bb.derive(hh.h)
 					logger := slog.New(h)
 
-					b.ReportAllocs()
-					for b.Loop() {
-						bb.log(logger)
-					}
+					b.Run("Sequential", func(b *testing.B) {
+						b.ReportAllocs()
+						for b.Loop() {
+							bb.log(logger)
+						}
+					})
+					b.Run("Parallel", func(b *testing.B) {
+						b.ReportAllocs()
+						b.RunParallel(func(pb *testing.PB) {
+							for pb.Next() {
+								bb.log(logger)
+							}
+						})
+					})
 				})
 			}
 		})
