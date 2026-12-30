@@ -688,9 +688,11 @@ invalid
 
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v", gotErr)
-
 				assert.ErrorIs(t, gotErr, parser.ErrInvalidFormat)
-				assert.ErrorContains(t, gotErr, fmt.Sprintf("line %d:", tt.wantLine))
+
+				var pe *parser.ParseError
+				require.ErrorAs(t, gotErr, &pe)
+				require.Equal(t, tt.wantLine, pe.Line)
 			})
 		}
 	})

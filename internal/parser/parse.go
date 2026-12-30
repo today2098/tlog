@@ -16,7 +16,6 @@ package parser
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 )
@@ -37,7 +36,8 @@ const (
 // is a map[string]any in which groups are nested maps and all other values are
 // strings. If a key is repeated in the same group, the last one wins.
 //
-// If the input is malformed, the returned error wraps [ErrInvalidFormat].
+// If the input is malformed, the returned error is a [*ParseError] that wraps
+// [ErrInvalidFormat].
 func Parse(r io.Reader) ([]map[string]any, error) {
 	res := make([]map[string]any, 0)
 
@@ -55,7 +55,7 @@ func Parse(r io.Reader) ([]map[string]any, error) {
 		rec, err := newDecoder(raw).decode()
 		if err != nil {
 			if de, ok := errors.AsType[*decoderError](err); ok {
-				return nil, fmt.Errorf("%w: %s: line %d: %q", de.err, de.msg, de.line+offset, de.data)
+				return nil, newParseError(de.err, de.msg, de.line+offset, de.data)
 			}
 			return nil, err
 		}

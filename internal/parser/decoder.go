@@ -85,11 +85,11 @@ func (d *decoder) decode() (*record, error) {
 	}
 	rec.attrs = attrs
 
-	if d.end() {
-		return rec, nil
+	if !d.end() {
+		return nil, newDecoderError(ErrInvalidFormat, "unexpected indentation", d.line, d.current)
 	}
 
-	return nil, newDecoderError(ErrInvalidFormat, "unexpected indentation", d.line, d.current)
+	return rec, nil
 }
 
 func (d *decoder) header() (string, string, string, string, error) {
