@@ -29,7 +29,7 @@ func TestHandler(t *testing.T) {
 	t.Run("Record layout", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "Record without attributes is written as only the header line",
+				Name: "Without attributes",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message")
@@ -37,7 +37,8 @@ func TestHandler(t *testing.T) {
 				Want: "2000-01-01T00:00:00.000Z [INFO ] message\n",
 			},
 			{
-				Name: "Attributes are written one per line in order",
+				// Multiple attributes are written one per line in order.
+				Name: "With attributes",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "a", "x", "b", "y", "c", "z")
@@ -49,7 +50,15 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Multiline message continues with vertical bars",
+				Name: "Empty message",
+				F: func(t *testing.T, w io.Writer) {
+					logger := slog.New(tlog.NewHandler(w))
+					logger.Info("", "a", "x")
+				},
+				Want: "2000-01-01T00:00:00.000Z [INFO ] \n  a: x\n",
+			},
+			{
+				Name: "Multiline message",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("line1\nline2", "a", "x")
@@ -58,14 +67,6 @@ func TestHandler(t *testing.T) {
   | line2
   a: x
 `,
-			},
-			{
-				Name: "Empty message leaves trailing space",
-				F: func(t *testing.T, w io.Writer) {
-					logger := slog.New(tlog.NewHandler(w))
-					logger.Info("", "a", "x")
-				},
-				Want: "2000-01-01T00:00:00.000Z [INFO ] \n  a: x\n",
 			},
 			{
 				Name: "Zero time omits timestamp",
@@ -90,7 +91,8 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Records are written without blank lines between them",
+				// Multiple records are written consecutively without blank lines.
+				Name: "Multiple records",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message1", "a", "x")
@@ -108,7 +110,8 @@ func TestHandler(t *testing.T) {
 	t.Run("Level", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "Standard level names are padded to 5 characters",
+				// Standard level names are padded to 5 characters.
+				Name: "Standard levels",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.WithLevel(slog.LevelDebug)))
 					logger.Debug("message")
@@ -123,7 +126,8 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Custom level names include the offset",
+				// Custom level names include the offset and may be longer than 5 characters.
+				Name: "Custom levels",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.WithLevel(slog.Level(-100))))
 					ctx := context.Background()
@@ -151,7 +155,7 @@ func TestHandler(t *testing.T) {
 				Want: "2000-01-01T00:00:00.000Z [INFO ] info\n",
 			},
 			{
-				Name: "WithLevel drops records below the level",
+				Name: "WithLevel(slog.LevelWarn)",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.WithLevel(slog.LevelWarn)))
 					logger.Info("info")
@@ -161,7 +165,8 @@ func TestHandler(t *testing.T) {
 				Want: "2000-01-01T00:00:00.000Z [WARN ] warn\n",
 			},
 			{
-				Name: "WithLevel(nil) falls back to info",
+				// WithLevel(nil) falls back to info.
+				Name: "WithLevel(nil)",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.WithLevel(nil)))
 					logger.Debug("debug")
@@ -182,7 +187,7 @@ func TestHandler(t *testing.T) {
 				},
 			},
 			{
-				Name: "LevelVar changes take effect immediately",
+				Name: "Dynamic level changes",
 				F: func(t *testing.T, w io.Writer) {
 					var level slog.LevelVar
 					logger := slog.New(tlog.NewHandler(w, tlog.WithLevel(&level)))
@@ -205,7 +210,7 @@ func TestHandler(t *testing.T) {
 	t.Run("Key", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "Plain key is written as is",
+				Name: "Plain key",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "key", "x")
@@ -215,7 +220,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Printable non-ASCII key is written as is",
+				Name: "Printable non-ASCII key",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "キー", "x")
@@ -225,7 +230,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Empty key is quoted",
+				Name: "Empty key",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "", "x")
@@ -235,7 +240,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Leading double quote is quoted and escaped",
+				Name: "Leading double quote",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "\"key", "x")
@@ -245,7 +250,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Leading vertical bar is quoted",
+				Name: "Leading vertical bar",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "|key", "x")
@@ -255,7 +260,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Invalid UTF-8 is quoted and escaped",
+				Name: "Invalid UTF-8",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "key\xff", "x")
@@ -265,7 +270,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Space is quoted",
+				Name: "Space",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "key with space", "x")
@@ -275,7 +280,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Newline is quoted and escaped",
+				Name: "Newline",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "key\nwith\nnewline", "x")
@@ -285,7 +290,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Control character is quoted and escaped",
+				Name: "Control character",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "key\x01with\x02control", "x")
@@ -300,7 +305,7 @@ func TestHandler(t *testing.T) {
 	t.Run("Value", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "Scalars are written unquoted",
+				Name: "Scalars",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -330,7 +335,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Empty string leaves trailing space",
+				Name: "Empty string",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "a", "")
@@ -338,7 +343,7 @@ func TestHandler(t *testing.T) {
 				Want: "2000-01-01T00:00:00.000Z [INFO ] message\n  a: \n",
 			},
 			{
-				Name: "TextAppender and TextMarshaler use AppendText and MarshalText",
+				Name: "encoding.TextAppender and encoding.TextMarshaler",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -352,7 +357,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "[]byte is quoted",
+				Name: "[]byte",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -368,7 +373,8 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Other types are formatted with %+v",
+				// Other types are formatted with %+v by default.
+				Name: "Other types",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -391,7 +397,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "nil and nil pointers are written as <nil>",
+				Name: "nil and nil pointers",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -411,7 +417,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "TextAppender and TextMarshaler errors are prefixed with !ERROR",
+				Name: "encoding.TextAppender and encoding.TextMarshaler errors",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -425,7 +431,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "TextAppender and TextMarshaler panics are prefixed with !PANIC",
+				Name: "encoding.TextAppender and encoding.TextMarshaler panics",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -444,7 +450,7 @@ func TestHandler(t *testing.T) {
 	t.Run("Multiline value", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "Lines are written below the key with vertical bars",
+				Name: "Multiline string",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "key", "line1\nline2", "next", "x")
@@ -457,7 +463,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Non-string value is also split into lines",
+				Name: "Multiline non-string",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "err", errors.Join(errors.New("line1"), errors.New("line2")))
@@ -469,7 +475,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Lines are indented one level below the key in nested groups",
+				Name: "Multiline in nested groups",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", slog.Group("g", slog.Group("h", "a", "line1\nline2")))
@@ -519,7 +525,7 @@ func TestHandler(t *testing.T) {
 	t.Run("Group", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "Attributes are indented below the group name",
+				Name: "Group with attributes",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", "before", "x", slog.Group("group", "key", "s", "next", "t"), "after", "y")
@@ -533,7 +539,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Nested groups are indented one level each",
+				Name: "Nested groups",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", slog.Group("g", "a", "x", slog.Group("h", slog.Group("i", "b", "y"))))
@@ -547,7 +553,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Group without attributes is omitted",
+				Name: "Empty groups",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message",
@@ -563,7 +569,8 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Inline group is flattened",
+				// Inline group is flattened.
+				Name: "Anonymous groups",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.Info("message", slog.Group("", "a", "x"), slog.Group("g", slog.Group("", "b", "y")))
@@ -575,7 +582,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "Group name is quoted like a key",
+				Name: "Quoted group name",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w))
 					logger.WithGroup("g with blank").Info("message", slog.Group("h with blank", "k", "x"))
@@ -612,7 +619,7 @@ func TestHandler(t *testing.T) {
 	t.Run("WithAttrs and WithGroup", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "WithAttrs attributes come before record attributes",
+				Name: "WithAttrs",
 				F: func(t *testing.T, w io.Writer) {
 					h := tlog.NewHandler(w).WithAttrs([]slog.Attr{slog.Int("a", 1), slog.Group("g", "b", 2)})
 					logger := slog.New(h)
@@ -631,7 +638,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "WithGroup nests record attributes",
+				Name: "WithGroup",
 				F: func(t *testing.T, w io.Writer) {
 					h := tlog.NewHandler(w).WithGroup("g")
 					logger := slog.New(h)
@@ -687,7 +694,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "WithGroup without attributes is omitted",
+				Name: "WithGroup without attributes",
 				F: func(t *testing.T, w io.Writer) {
 					h := tlog.NewHandler(w).WithGroup("g")
 					logger := slog.New(h)
@@ -699,7 +706,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "WithGroup still applies after WithAttrs with only empty groups",
+				Name: "WithAttrs with empty groups",
 				F: func(t *testing.T, w io.Writer) {
 					h := tlog.NewHandler(w).WithGroup("g").WithAttrs([]slog.Attr{slog.Group("empty")})
 					logger := slog.New(h)
@@ -784,7 +791,7 @@ func TestHandler(t *testing.T) {
 	t.Run("Option", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "WithIndent sets the number of spaces per level",
+				Name: "WithIndent(4)",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.WithIndent(4)))
 					logger.Info("line1\nline2", slog.Group("g", "a", "line1\nline2"))
@@ -812,7 +819,8 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "WithIndent(0) uses one space per level",
+				// If negative or zero, WithIndent uses one space per level.
+				Name: "WithIndent(0)",
 				F: func(t *testing.T, w io.Writer) {
 					h := tlog.NewHandler(w, tlog.WithIndent(0)).WithGroup("g").WithAttrs([]slog.Attr{slog.Int("a", 1)}).WithGroup("h")
 					logger := slog.New(h)
@@ -826,7 +834,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "WithIndent(-1) uses one space per level",
+				Name: "WithIndent(-1)",
 				F: func(t *testing.T, w io.Writer) {
 					h := tlog.NewHandler(w, tlog.WithIndent(-1)).WithGroup("g").WithAttrs([]slog.Attr{slog.Int("a", 1)}).WithGroup("h")
 					logger := slog.New(h)
@@ -840,7 +848,7 @@ func TestHandler(t *testing.T) {
 `,
 			},
 			{
-				Name: "AddSource(true) writes file and line before the level",
+				Name: "AddSource(true)",
 				F: func(t *testing.T, _ io.Writer) {
 					var buf bytes.Buffer
 					logger := slog.New(tlog.NewHandler(&buf, tlog.AddSource(true)))
@@ -865,7 +873,8 @@ func TestHandler(t *testing.T) {
 				Want: "2000-01-01T00:00:00.000Z [INFO ] message\n",
 			},
 			{
-				Name: "JoinHandlerOptions applies options in order",
+				// JoinHandlerOptions applies options in order.
+				Name: "JoinHandlerOptions",
 				F: func(t *testing.T, w io.Writer) {
 					logger := slog.New(tlog.NewHandler(w, tlog.JoinHandlerOptions(
 						tlog.WithIndent(4),
@@ -886,7 +895,8 @@ func TestHandler(t *testing.T) {
 	t.Run("Write error", func(t *testing.T) {
 		testutils.RunOutputTests(t, []*testutils.OutputTest{
 			{
-				Name: "Error is returned and next record is written cleanly",
+				// Error is returned and next record is written cleanly.
+				Name: "Write error",
 				F: func(t *testing.T, w io.Writer) {
 					fw := testutils.NewFailWriter(w)
 					h := tlog.NewHandler(fw)
@@ -982,6 +992,7 @@ func TestHandler(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var buf bytes.Buffer
 				logger := slog.New(tlog.NewHandler(&buf))
+
 				logger.Info("outer", "a", testutils.NewLoggingStringer("x", logger))
 
 				want := `2000-01-01T00:00:00.000Z [INFO ] inner

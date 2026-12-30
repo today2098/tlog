@@ -23,13 +23,6 @@ func Test_writeTimestamp(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:    "Zero time is omitted",
-			b:       []byte("..."),
-			ts:      time.Time{},
-			want:    "",
-			wantErr: false,
-		},
-		{
 			name:    "UTC",
 			b:       []byte("..."),
 			ts:      time.Date(2026, 12, 31, 15, 0, 0, -1e6, time.UTC),
@@ -43,19 +36,26 @@ func Test_writeTimestamp(t *testing.T) {
 			want:    "2027-01-01T00:00:00.001+09:00 ",
 			wantErr: false,
 		},
+		{
+			name:    "Zero time is omitted",
+			b:       []byte("..."),
+			ts:      time.Time{},
+			want:    "",
+			wantErr: false,
+		},
 	}
 	for i, tt := range tests {
-		t.Run(fmt.Sprintf("%02d. %s", i, tt.name), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
 			var buf bytes.Buffer
-
 			gotErr := writeTimestamp(&buf, tt.b, tt.ts)
+
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
 				return
 			}
-			require.NoError(t, gotErr)
 
+			require.NoError(t, gotErr)
 			assert.Equal(t, tt.want, buf.String())
 		})
 	}
@@ -71,32 +71,32 @@ func Test_writeSource(t *testing.T) {
 		wantErr bool
 	}{
 		{
+			name:    "Non-nil source",
+			b:       []byte("..."),
+			src:     &slog.Source{File: "/tmp/main.go", Line: 10},
+			want:    "/tmp/main.go:10 ",
+			wantErr: false,
+		},
+		{
 			name:    "nil source is omitted",
 			b:       []byte("..."),
 			src:     nil,
 			want:    "",
 			wantErr: false,
 		},
-		{
-			name:    "Non-nil source is written as file:line",
-			b:       []byte("..."),
-			src:     &slog.Source{File: "/tmp/main.go", Line: 10},
-			want:    "/tmp/main.go:10 ",
-			wantErr: false,
-		},
 	}
 	for i, tt := range tests {
-		t.Run(fmt.Sprintf("%02d. %s", i, tt.name), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
 			var buf bytes.Buffer
-
 			gotErr := writeSource(&buf, tt.b, tt.src)
+
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
 				return
 			}
-			require.NoError(t, gotErr)
 
+			require.NoError(t, gotErr)
 			assert.Equal(t, tt.want, buf.String())
 		})
 	}
@@ -169,17 +169,17 @@ func Test_writeLevel(t *testing.T) {
 		},
 	}
 	for i, tt := range tests {
-		t.Run(fmt.Sprintf("%02d. %s", i, tt.name), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
 			var buf bytes.Buffer
-
 			gotErr := writeLevel(&buf, tt.b, tt.level)
+
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
 				return
 			}
-			require.NoError(t, gotErr)
 
+			require.NoError(t, gotErr)
 			assert.Equal(t, tt.want, buf.String())
 		})
 	}
@@ -196,7 +196,7 @@ func Test_writeMessage(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:    "Single-line message is written on one line",
+			name:    "Single-line message",
 			b:       []byte("..."),
 			msg:     "message",
 			indent:  "  ",
@@ -204,7 +204,7 @@ func Test_writeMessage(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "Continuation line is indented by 2 spaces and marked with |",
+			name:    "Continuation line with 2-space indent",
 			b:       []byte("..."),
 			msg:     "line1\nline2",
 			indent:  "  ",
@@ -212,7 +212,7 @@ func Test_writeMessage(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "Continuation line is indented by 4 spaces and marked with |",
+			name:    "Continuation line with 4-space indent",
 			b:       []byte("..."),
 			msg:     "line1\nline2",
 			indent:  "    ",
@@ -221,17 +221,17 @@ func Test_writeMessage(t *testing.T) {
 		},
 	}
 	for i, tt := range tests {
-		t.Run(fmt.Sprintf("%02d. %s", i, tt.name), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
 			var buf bytes.Buffer
-
 			gotErr := writeMessage(&buf, tt.b, tt.msg, tt.indent)
+
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
 				return
 			}
-			require.NoError(t, gotErr)
 
+			require.NoError(t, gotErr)
 			assert.Equal(t, tt.want, buf.String())
 		})
 	}
@@ -250,7 +250,7 @@ func Test_writeAttr(t *testing.T) {
 		wantErr  bool
 	}{
 		{
-			name: "Any attribute without newline is written on one line",
+			name: "Any attribute without newline",
 			b:    []byte("..."),
 			attr: slog.Any("k", struct {
 				A string
@@ -263,7 +263,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name: "Any attribute with newline is written on multiple lines",
+			name: "Any attribute with newline",
 			b:    []byte("..."),
 			attr: slog.Any("k", struct {
 				A string
@@ -276,7 +276,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Bool attribute is written as true or false",
+			name:     "Bool attribute",
 			b:        []byte("..."),
 			attr:     slog.Bool("k", true),
 			indent:   "  ",
@@ -286,7 +286,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Duration attribute is written with units",
+			name:     "Duration attribute",
 			b:        []byte("..."),
 			attr:     slog.Duration("k", 1500*time.Millisecond),
 			indent:   "  ",
@@ -296,7 +296,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Float64 attribute is written in decimal",
+			name:     "Float64 attribute",
 			b:        []byte("..."),
 			attr:     slog.Float64("k", 1.5),
 			indent:   "  ",
@@ -306,7 +306,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Negative Int64 attribute is written with a sign",
+			name:     "Negative Int64 attribute",
 			b:        []byte("..."),
 			attr:     slog.Int64("k", -1),
 			indent:   "  ",
@@ -316,7 +316,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "String attribute is written without quotes",
+			name:     "String attribute without newline",
 			b:        []byte("..."),
 			attr:     slog.String("k", "string"),
 			indent:   "  ",
@@ -326,7 +326,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "String attribute with newline is written on multiple lines",
+			name:     "String attribute with newline",
 			b:        []byte("..."),
 			attr:     slog.String("k", "line1\nline2"),
 			indent:   "  ",
@@ -336,7 +336,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Time attribute is written in RFC 3339 with milliseconds",
+			name:     "Time attribute",
 			b:        []byte("..."),
 			attr:     slog.Time("k", time.Date(2026, 12, 31, 15, 0, 0, 1e6, time.UTC)),
 			indent:   "  ",
@@ -346,7 +346,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Maximum Uint64 attribute is written in full",
+			name:     "Maximum Uint64 attribute",
 			b:        []byte("..."),
 			attr:     slog.Uint64("k", math.MaxUint64),
 			indent:   "  ",
@@ -356,7 +356,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "Group attribute is written with nested members",
+			name:     "Group attribute",
 			b:        []byte("..."),
 			attr:     slog.Group("g", slog.String("a", "x"), slog.Int("b", 1)),
 			indent:   "  ",
@@ -379,7 +379,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:   "Empty attribute is ignored without calling preWrite",
+			name:   "Empty attribute",
 			b:      []byte("..."),
 			attr:   slog.Attr{},
 			indent: "  ",
@@ -392,7 +392,7 @@ func Test_writeAttr(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:   "Empty group attribute is ignored without calling preWrite",
+			name:   "Empty group attribute",
 			b:      []byte("..."),
 			attr:   slog.Group("g"),
 			indent: "  ",
@@ -406,17 +406,17 @@ func Test_writeAttr(t *testing.T) {
 		},
 	}
 	for i, tt := range tests {
-		t.Run(fmt.Sprintf("%02d. %s", i, tt.name), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
 			var buf bytes.Buffer
-
 			gotErr := writeAttr(&buf, tt.b, tt.attr, tt.indent, tt.depth, tt.preWrite)
+
 			if tt.wantErr {
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v\n", gotErr)
 				return
 			}
-			require.NoError(t, gotErr)
 
+			require.NoError(t, gotErr)
 			assert.Equal(t, tt.want, buf.String())
 		})
 	}

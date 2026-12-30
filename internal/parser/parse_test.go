@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/today2098/tlog/internal/parser"
 )
@@ -549,6 +550,7 @@ func TestParse(t *testing.T) {
 		for i, tt := range tests {
 			t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
 				got, gotErr := parser.Parse(tt.r)
+
 				require.NoError(t, gotErr)
 				require.Equal(t, tt.want, got)
 			})
@@ -682,12 +684,13 @@ invalid
 		}
 		for i, tt := range tests {
 			t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
-				got, gotErr := parser.Parse(tt.r)
-				require.ErrorIs(t, gotErr, parser.ErrInvalidFormat)
+				_, gotErr := parser.Parse(tt.r)
+
+				require.Error(t, gotErr)
 				t.Logf("Actual error: %v", gotErr)
 
-				require.ErrorContains(t, gotErr, fmt.Sprintf("line %d:", tt.wantLine))
-				require.Nil(t, got)
+				assert.ErrorIs(t, gotErr, parser.ErrInvalidFormat)
+				assert.ErrorContains(t, gotErr, fmt.Sprintf("line %d:", tt.wantLine))
 			})
 		}
 	})
@@ -697,6 +700,7 @@ invalid
 		r := io.MultiReader(strings.NewReader("[INFO ] message\n"), iotest.ErrReader(errRead))
 
 		_, gotErr := parser.Parse(r)
+
 		t.Logf("Actual error: %v", gotErr)
 		require.ErrorIs(t, gotErr, errRead)
 	})

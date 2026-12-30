@@ -2,6 +2,7 @@ package tlog
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,62 +18,62 @@ func Test_appendKey(t *testing.T) {
 		want []byte
 	}{
 		{
-			name: "Plain string is written as is",
+			name: "Plain string",
 			b:    []byte("..."),
 			s:    "abcde",
 			want: []byte(`abcde`),
 		},
 		{
-			name: "Printable non-ASCII key is written as is",
+			name: "Printable non-ASCII",
 			b:    []byte("..."),
 			s:    "あいうえお",
 			want: []byte(`あいうえお`),
 		},
 		{
-			name: "Empty string is quoted",
+			name: "Empty string",
 			b:    []byte("..."),
 			s:    "",
 			want: []byte(`""`),
 		},
 		{
-			name: "Leading double quote is quoted and escaped",
+			name: "Leading double quote",
 			b:    []byte("..."),
 			s:    `"abcde`,
 			want: []byte(`"\"abcde"`),
 		},
 		{
-			name: "Leading vertical bar is quoted",
+			name: "Leading vertical bar",
 			b:    []byte("..."),
 			s:    "|abcde",
 			want: []byte(`"|abcde"`),
 		},
 		{
-			name: "Invalid UTF-8 is quoted and escaped",
+			name: "Invalid UTF-8",
 			b:    []byte("..."),
 			s:    "a\xffb",
 			want: []byte(`"a\xffb"`),
 		},
 		{
-			name: "Space is quoted",
+			name: "Space",
 			b:    []byte("..."),
 			s:    "a b",
 			want: []byte(`"a b"`),
 		},
 		{
-			name: "Newline is quoted and escaped",
+			name: "Newline",
 			b:    []byte("..."),
 			s:    "a\nb",
 			want: []byte(`"a\nb"`),
 		},
 		{
-			name: "Control character is quoted and escaped",
+			name: "Control character",
 			b:    []byte("..."),
 			s:    "a\x00b",
 			want: []byte(`"a\x00b"`),
 		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for i, tt := range tests {
+		t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
 			got := appendKey(tt.b, tt.s)
 			assert.Equal(t, tt.want, got)
 		})
@@ -88,86 +89,86 @@ func Test_appendAnyValue(t *testing.T) {
 		want []byte
 	}{
 		{
-			name: "encoding.TextAppender uses AppendText",
+			name: "encoding.TextAppender",
 			b:    []byte("..."),
 			a:    testutils.TextAppender{},
 			want: []byte(`text`),
 		},
 		{
-			name: "encoding.TextAppender error is prefixed with !ERROR",
+			name: "encoding.TextAppender error",
 			b:    []byte("..."),
 			a:    testutils.ErrorTextAppender{},
 			want: []byte(`!ERROR: boom`),
 		},
 		{
-			name: "encoding.TextAppender panic is prefixed with !PANIC",
+			name: "encoding.TextAppender panic",
 			b:    []byte("..."),
 			a:    testutils.PanicTextAppender{},
 			want: []byte(`!PANIC: boom`),
 		},
 		{
-			name: "encoding.TextMarshaler uses MarshalText",
+			name: "encoding.TextMarshaler",
 			b:    []byte("..."),
 			a:    testutils.TextMarshaler{},
 			want: []byte(`text`),
 		},
 		{
-			name: "encoding.TextMarshaler error is prefixed with !ERROR",
+			name: "encoding.TextMarshaler error",
 			b:    []byte("..."),
 			a:    testutils.ErrorTextMarshaler{},
 			want: []byte(`!ERROR: boom`),
 		},
 		{
-			name: "encoding.TextMarshaler panic is prefixed with !PANIC",
+			name: "encoding.TextMarshaler panic",
 			b:    []byte("..."),
 			a:    testutils.PanicTextMarshaler{},
 			want: []byte(`!PANIC: boom`),
 		},
 		{
-			name: "[]byte is quoted",
+			name: "[]byte",
 			b:    []byte("..."),
 			a:    []byte{'b', 'y', 't', 'e', 's'},
 			want: []byte(`"bytes"`),
 		},
 		{
-			name: "Control character in []byte is escaped",
+			name: "[]byte with control character",
 			b:    []byte("..."),
 			a:    []byte{'a', 'b', 'c', '\x00', 'd'},
 			want: []byte(`"abc\x00d"`),
 		},
 		{
-			name: "fmt.Stringer uses String",
+			name: "fmt.Stringer",
 			b:    []byte("..."),
 			a:    &testutils.PtrStringer{S: "stringer"},
 			want: []byte(`stringer`),
 		},
 		{
-			name: "fmt.Stringer panic is reported by fmt",
+			name: "fmt.Stringer panic",
 			b:    []byte("..."),
 			a:    testutils.PanicStringer{},
 			want: []byte(`%!v(PANIC=String method: boom)`),
 		},
 		{
-			name: "error uses Error",
+			name: "error",
 			b:    []byte("..."),
 			a:    errors.New("some error"),
 			want: []byte(`some error`),
 		},
 		{
-			name: "nil is written as <nil>",
+			name: "nil value",
 			b:    []byte("..."),
 			a:    nil,
 			want: []byte(`<nil>`),
 		},
 		{
-			name: "nil pointer is written as <nil>",
+			name: "nil pointer",
 			b:    []byte("..."),
 			a:    (*testutils.TextAppender)(nil),
 			want: []byte(`<nil>`),
 		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for i, tt := range tests {
+		t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
 			got := appendAnyValue(tt.b, tt.a)
 			assert.Equal(t, tt.want, got)
 		})
