@@ -5,7 +5,6 @@ go 1.27.5
 require (
 	github.com/fatih/color v1.19.0
 	github.com/stretchr/testify v1.12.1
-	pgregory.net/rapid v1.3.0
 )
 
 require (

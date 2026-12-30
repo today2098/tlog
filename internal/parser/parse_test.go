@@ -1,612 +1,703 @@
-package parser
+package parser_test
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"pgregory.net/rapid"
+	"github.com/today2098/tlog/internal/parser"
 )
 
-func Test_extractHeader(t *testing.T) {
-	tests := []struct {
-		name string // description of this test case
-		// Named input parameters for target function.
-		line    string
-		want    map[string]any
-		wantMsg string
-		wantErr bool
-	}{
-		{
-			name: "Standard header",
-			line: "2006-01-02T15:04:05.000Z [INFO ] message",
-			want: map[string]any{
-				KeyTime:    "2006-01-02T15:04:05.000Z",
-				KeyLevel:   "INFO",
-				KeyMessage: nil,
-			},
-			wantMsg: "message",
-			wantErr: false,
-		},
-		{
-			name: "JST",
-			line: "2006-01-02T15:04:05.000+09:00 [INFO ] message",
-			want: map[string]any{
-				KeyTime:    "2006-01-02T15:04:05.000+09:00",
-				KeyLevel:   "INFO",
-				KeyMessage: nil,
-			},
-			wantMsg: "message",
-			wantErr: false,
-		},
-		{
-			name: "Source",
-			line: `2006-01-02T15:04:05.000Z /tmp/main.go:3 [INFO ] He said "Time is money".`,
-			want: map[string]any{
-				KeyTime:    "2006-01-02T15:04:05.000Z",
-				KeySource:  "/tmp/main.go:3",
-				KeyLevel:   "INFO",
-				KeyMessage: nil,
-			},
-			wantMsg: `He said "Time is money".`,
-			wantErr: false,
-		},
-		{
-			name: "Custom level",
-			line: "2006-01-02T15:04:05.000Z [INFO+1] message",
-			want: map[string]any{
-				KeyTime:    "2006-01-02T15:04:05.000Z",
-				KeyLevel:   "INFO+1",
-				KeyMessage: nil,
-			},
-			wantMsg: "message",
-			wantErr: false,
-		},
-		{
-			name: "No timestamp",
-			line: "[INFO ] message",
-			want: map[string]any{
-				KeyLevel:   "INFO",
-				KeyMessage: nil,
-			},
-			wantMsg: "message",
-			wantErr: false,
-		},
-		{
-			name: "No timestamp, with source",
-			line: "/tmp/main.go:3 [INFO ] message",
-			want: map[string]any{
-				KeySource:  "/tmp/main.go:3",
-				KeyLevel:   "INFO",
-				KeyMessage: nil,
-			},
-			wantMsg: "message",
-			wantErr: false,
-		},
-		{
-			name: "Blank message",
-			line: "2006-01-02T15:04:05.000Z [WARN+1] ",
-			want: map[string]any{
-				KeyTime:    "2006-01-02T15:04:05.000Z",
-				KeyLevel:   "WARN+1",
-				KeyMessage: nil,
-			},
-			wantMsg: "",
-			wantErr: false,
-		},
-		{
-			name: "Duplicate level",
-			line: "2006-01-02T15:04:05.000Z [INFO ] [WARN ] message",
-			want: map[string]any{
-				KeyTime:    "2006-01-02T15:04:05.000Z",
-				KeyLevel:   "INFO",
-				KeyMessage: nil,
-			},
-			wantMsg: "[WARN ] message",
-			wantErr: false,
-		},
-		{
-			name: "No prefix, duplicate level",
-			line: "[INFO ] [WARN ] message",
-			want: map[string]any{
-				KeyLevel:   "INFO",
-				KeyMessage: nil,
-			},
-			wantMsg: "[WARN ] message",
-			wantErr: false,
-		},
-		{
-			name: "No prefix, blank message",
-			line: "[INFO ] ",
-			want: map[string]any{
-				KeyLevel:   "INFO",
-				KeyMessage: nil,
-			},
-			wantMsg: "",
-			wantErr: false,
-		},
-		{
-			name:    "Invalid header",
-			line:    "invalid header",
-			wantErr: true,
-		},
-		{
-			name:    "Invalid level format",
-			line:    "2006-01-02T15:04:05Z07:00 [ INFO] message",
-			wantErr: true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, got2, gotErr := extractHeader(tt.line)
-			if tt.wantErr {
-				require.Error(t, gotErr)
-				t.Logf("Actual error: %v\n", gotErr)
-				return
-			}
-			require.NoError(t, gotErr)
-
-			assert.Equal(t, tt.want, got)
-			assert.Equal(t, tt.wantMsg, got2)
-		})
-	}
-}
-
-func Test_extractHeader_PropertyBased(t *testing.T) {
-	const n = 100000
-
-	genTime := rapid.StringMatching(`((\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})(Z|[+-][01][0-9]:00) )?`)
-	genSource := rapid.StringMatching(`(\S+:\d+ )?`)
-	genLevel := rapid.StringMatching(`(DEBUG|INFO|WARN|ERROR)([+-][1-9]\d*)?`)
-	genMsg := rapid.StringMatching(`[^\n]*`)
-	generate := func(time, src, level, msg string) string {
-		return fmt.Sprintf("%s%s[%-5s] %s", time, src, level, msg)
-	}
-	t.Logf("sample: %s\n", generate(genTime.Example(), genSource.Example(), genLevel.Example(), genMsg.Example()))
-
-	for range n {
-		time, src, level, msg := genTime.Example(), genSource.Example(), genLevel.Example(), genMsg.Example()
-		header := generate(time, src, level, msg)
-
-		got, got2, gotErr := extractHeader(header)
-		require.NoError(t, gotErr, "header: %v", header)
-		require.NotNil(t, got, "header: %v", header)
-
-		if time == "" {
-			_, exists := got[KeyTime]
-			assert.False(t, exists, "header: %v", header)
-		}
-
-		if src == "" {
-			_, exists := got[KeySource]
-			assert.False(t, exists, "header: %v", header)
-		}
-
-		assert.Equal(t, level, got[KeyLevel], "header: %v", header)
-		assert.Equal(t, msg, got2, "header: %v", header)
-	}
-}
-
-func Test_extractKeyOnly(t *testing.T) {
-	tests := []struct {
-		name string // description of this test case
-		// Named input parameters for target function.
-		line      string
-		wantDepth int
-		wantKey   string
-		wantErr   bool
-	}{
-		{
-			name:      "Depth 2",
-			line:      "  key:",
-			wantDepth: 2,
-			wantKey:   "key",
-			wantErr:   false,
-		},
-		{
-			name:      "Depth 4",
-			line:      "    key2:",
-			wantDepth: 4,
-			wantKey:   "key2",
-			wantErr:   false,
-		},
-		{
-			name:      "Key has trailing space",
-			line:      "  key :",
-			wantDepth: 2,
-			wantKey:   "key ",
-			wantErr:   false,
-		},
-		{
-			name:      "Key has trailing colon",
-			line:      "  key::",
-			wantDepth: 2,
-			wantKey:   "key:",
-			wantErr:   false,
-		},
-		{
-			name:    "Invalid line",
-			line:    "invalid line",
-			wantErr: true,
-		},
-		{
-			name:    "Key-and-value line",
-			line:    "  key: value",
-			wantErr: true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, got2, gotErr := extractKeyOnly(tt.line)
-			if tt.wantErr {
-				require.Error(t, gotErr)
-				t.Logf("Actual error: %v\n", gotErr)
-				return
-			}
-			require.NoError(t, gotErr)
-
-			assert.Equal(t, tt.wantDepth, got)
-			assert.Equal(t, tt.wantKey, got2)
-		})
-	}
-}
-
-func Test_extractKeyAndValue(t *testing.T) {
-	tests := []struct {
-		name string // description of this test case
-		// Named input parameters for target function.
-		line      string
-		wantDepth int
-		wantKey   string
-		wantValue string
-		wantErr   bool
-	}{
-		{
-			name:      "Depth 2",
-			line:      "  key: value",
-			wantDepth: 2,
-			wantKey:   "key",
-			wantValue: "value",
-			wantErr:   false,
-		},
-		{
-			name:      "Depth 4",
-			line:      "    key2: value2",
-			wantDepth: 4,
-			wantKey:   "key2",
-			wantValue: "value2",
-			wantErr:   false,
-		},
-		{
-			name:      "Depth 2 with blank value",
-			line:      "  key: ",
-			wantDepth: 2,
-			wantKey:   "key",
-			wantValue: "",
-			wantErr:   false,
-		},
-		{
-			name:      "Key has trailing space",
-			line:      "  key : value",
-			wantDepth: 2,
-			wantKey:   "key ",
-			wantValue: "value",
-			wantErr:   false,
-		},
-		{
-			name:      "Key has trailing colon",
-			line:      "  key:: value",
-			wantDepth: 2,
-			wantKey:   "key:",
-			wantValue: "value",
-			wantErr:   false,
-		},
-		{
-			name:      "Value starts with space",
-			line:      "  key:  value",
-			wantDepth: 2,
-			wantKey:   "key",
-			wantValue: " value",
-			wantErr:   false,
-		},
-		{
-			name:      "Value starts with colon",
-			line:      "  key: : value",
-			wantDepth: 2,
-			wantKey:   "key",
-			wantValue: ": value",
-			wantErr:   false,
-		},
-		{
-			name:    "Invalid line",
-			line:    "invalid line",
-			wantErr: true,
-		},
-		{
-			name:    "Key-only line",
-			line:    "  key:",
-			wantErr: true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, got2, got3, gotErr := extractKeyAndValue(tt.line)
-			if tt.wantErr {
-				require.Error(t, gotErr)
-				t.Logf("Actual error: %v\n", gotErr)
-				return
-			}
-			require.NoError(t, gotErr)
-
-			assert.Equal(t, tt.wantDepth, got)
-			assert.Equal(t, tt.wantKey, got2)
-			assert.Equal(t, tt.wantValue, got3)
-		})
-	}
-}
-
-func Test_extractTextValue(t *testing.T) {
-	tests := []struct {
-		name string // description of this test case
-		// Named input parameters for target function.
-		line      string
-		wantDepth int
-		wantValue string
-		wantErr   bool
-	}{
-		{
-			name:      "Depth 2",
-			line:      "  | Hello, world!",
-			wantDepth: 2,
-			wantValue: "Hello, world!",
-			wantErr:   false,
-		},
-		{
-			name:      "Depth 4",
-			line:      "    | This is a test.",
-			wantDepth: 4,
-			wantValue: "This is a test.",
-			wantErr:   false,
-		},
-		{
-			name:    "No vertical bar",
-			line:    "  Hello, world!",
-			wantErr: true,
-		},
-		{
-			name:    "Vertical bar at wrong position",
-			line:    "Hello | world!",
-			wantErr: true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, got2, gotErr := extractTextValue(tt.line)
-			if tt.wantErr {
-				require.Error(t, gotErr)
-				t.Logf("Actual error: %v\n", gotErr)
-				return
-			}
-			require.NoError(t, gotErr)
-
-			assert.Equal(t, tt.wantDepth, got)
-			assert.Equal(t, tt.wantValue, got2)
-		})
-	}
-}
-
 func TestParse(t *testing.T) {
-	tests := []struct {
-		name string // description of this test case
-		// Named input parameters for target function.
-		r         io.Reader
-		want      []map[string]any
-		wantErr   bool
-		assertErr assert.ErrorAssertionFunc
-	}{
-		{
-			name: "Header only",
-			r:    strings.NewReader("2006-01-02T15:04:05.000Z [INFO ] message"),
-			want: []map[string]any{
-				{
-					KeyTime:    "2006-01-02T15:04:05.000Z",
-					KeyLevel:   "INFO",
-					KeyMessage: "message",
-				},
-			},
-			wantErr: false,
-		},
-		{
-			name: "Source",
-			r:    strings.NewReader("2006-01-02T15:04:05.000Z /tmp/main.go:3 [INFO ] message"),
-			want: []map[string]any{
-				{
-					KeyTime:    "2006-01-02T15:04:05.000Z",
-					KeySource:  "/tmp/main.go:3",
-					KeyLevel:   "INFO",
-					KeyMessage: "message",
-				},
-			},
-			wantErr: false,
-		},
-		{
-			name: "One line",
-			r: strings.NewReader(`2006-01-02T15:04:05.000Z [DEBUG] message
-  a: x
-  b: y
+	long := strings.Repeat("x", 10000) // longer than the default bufio.Reader buffer
+
+	t.Run("Valid format", func(t *testing.T) {
+		tests := []struct {
+			name string // description of this test case
+			// Named input parameters for target function.
+			r    io.Reader
+			want []map[string]any
+		}{
+			// Header
+			{
+				name: "No attributes",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
 `),
-			want: []map[string]any{
-				{
-					KeyTime:    "2006-01-02T15:04:05.000Z",
-					KeyLevel:   "DEBUG",
-					KeyMessage: "message",
-					KeyAttrs: map[string]any{
-						"a": "x",
-						"b": "y",
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
 					},
 				},
 			},
-			wantErr: false,
-		},
-		{
-			name: "Multiline",
-			r: strings.NewReader(`2006-01-02T15:04:05.000Z [WARN+1] message
+			{
+				name: "Time with offset",
+				r: strings.NewReader(`2027-01-01T00:00:00.000+09:00 [INFO ] message
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2027-01-01T00:00:00.000+09:00",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+					},
+				},
+			},
+			{
+				name: "No time",
+				r: strings.NewReader(`[INFO ] message
+`),
+				want: []map[string]any{
+					{
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+					},
+				},
+			},
+			{
+				name: "Source",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z /tmp/main.go:3 [INFO ] message
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeySource:  "/tmp/main.go:3",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+					},
+				},
+			},
+			{
+				name: "Source without time",
+				r: strings.NewReader(`/tmp/main.go:3 [INFO ] message
+`),
+				want: []map[string]any{
+					{
+						parser.KeySource:  "/tmp/main.go:3",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+					},
+				},
+			},
+			{
+				name: "Source path with space",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z /tmp/my dir/main.go:3 [INFO ] message
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeySource:  "/tmp/my dir/main.go:3",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+					},
+				},
+			},
+			{
+				name: "Level with offset",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO+1] message
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO+1",
+						parser.KeyMessage: "message",
+					},
+				},
+			},
+
+			// Message
+			{
+				name: "Empty message",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] 
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "",
+					},
+				},
+			},
+			{
+				name: "Message looks like header",
+				r: strings.NewReader(`[INFO ] a.go:1 [WARN ] message
+`),
+				want: []map[string]any{
+					{
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "a.go:1 [WARN ] message",
+					},
+				},
+			},
+			{
+				name: "Multiline message",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] line1
+  | line2
+  | line3
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "line1\nline2\nline3",
+					},
+				},
+			},
+			{
+				name: "Multiline message with blank lines",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] 
+  | 
+  | line3
+  | 
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "\n\nline3\n",
+					},
+				},
+			},
+
+			// Attributes
+			{
+				name: "Attributes",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  a: x
+  b: y
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"a": "x",
+							"b": "y",
+						},
+					},
+				},
+			},
+			{
+				name: "Multiline message and attributes",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] line1
+  | line2
+  a: x
+  b: y
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "line1\nline2",
+						parser.KeyAttrs: map[string]any{
+							"a": "x",
+							"b": "y",
+						},
+					},
+				},
+			},
+			{
+				name: "Duplicate keys",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  a: x
+  a: y
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"a": "y",
+						},
+					},
+				},
+			},
+			{
+				name: "Quoted keys",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  "my key": x
+  "my group":
+    "a\nb": y
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"my key": "x",
+							"my group": map[string]any{
+								"a\nb": "y",
+							},
+						},
+					},
+				},
+			},
+			{
+				name: "Key with colon",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  a:b:: x
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"a:b:": "x",
+						},
+					},
+				},
+			},
+			{
+				name: "Empty value",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  a: 
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"a": "",
+						},
+					},
+				},
+			},
+			{
+				name: "Value with colon, bar and spaces",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  a:  x: | y 
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"a": " x: | y ",
+						},
+					},
+				},
+			},
+			{
+				name: "Multiline value",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  a:
+    | line1
+    | long line2
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"a": "line1\nlong line2",
+						},
+					},
+				},
+			},
+			{
+				name: "Multiline value ending with newline",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  a:
+    | 
+    | line2
+    | 
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"a": "\nline2\n",
+						},
+					},
+				},
+			},
+			{
+				name: "Attribute after multiline value",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
   a:
     | line1
     | line2
-	| 
+  b: y
 `),
-			want: []map[string]any{
-				{
-					KeyTime:    "2006-01-02T15:04:05.000Z",
-					KeyLevel:   "WARN+1",
-					KeyMessage: "message",
-					KeyAttrs: map[string]any{
-						"a": "line1\nline2\n",
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"a": "line1\nline2",
+							"b": "y",
+						},
 					},
 				},
 			},
-			wantErr: false,
-		},
-		{
-			name: "Group",
-			r: strings.NewReader(`2006-01-02T15:04:05.000Z [INFO ] message
+
+			// Groups
+			{
+				name: "Group",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
   g:
     a: x
-    h:
-      b: y
-  c: z
+    b: y
 `),
-			want: []map[string]any{
-				{
-					KeyTime:    "2006-01-02T15:04:05.000Z",
-					KeyLevel:   "INFO",
-					KeyMessage: "message",
-					KeyAttrs: map[string]any{
-						"g": map[string]any{
-							"a": "x",
-							"h": map[string]any{
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"g": map[string]any{
+								"a": "x",
 								"b": "y",
 							},
 						},
-						"c": "z",
 					},
 				},
 			},
-			wantErr: false,
-		},
-		{
-			name: "Multiple headers",
-			r: strings.NewReader(`2006-01-02T15:04:05.000Z [INFO ] Info message
-2006-01-02T15:04:06.000Z [WARN ] Warning message
-  a: x
-  b:
-    | line1
-    | line2
-2006-01-02T15:04:07.000Z [ERROR] Error message
-  a: x
+			{
+				name: "Attribute after group",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
   g:
-    aa: xx
-    bb: yy
+    a: x
+  b: y
 `),
-			want: []map[string]any{
-				{
-					KeyTime:    "2006-01-02T15:04:05.000Z",
-					KeyLevel:   "INFO",
-					KeyMessage: "Info message",
-				},
-				{
-					KeyTime:    "2006-01-02T15:04:06.000Z",
-					KeyLevel:   "WARN",
-					KeyMessage: "Warning message",
-					KeyAttrs: map[string]any{
-						"a": "x",
-						"b": "line1\nline2",
-					},
-				},
-				{
-					KeyTime:    "2006-01-02T15:04:07.000Z",
-					KeyLevel:   "ERROR",
-					KeyMessage: "Error message",
-					KeyAttrs: map[string]any{
-						"a": "x",
-						"g": map[string]any{
-							"aa": "xx",
-							"bb": "yy",
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"g": map[string]any{
+								"a": "x",
+							},
+							"b": "y",
 						},
 					},
 				},
 			},
-			wantErr: false,
-		},
-		{
-			name: "Multiline message",
-			r: strings.NewReader(`2006-01-02T15:04:05.000Z [INFO ] This is
-a multiline message`),
-			want: []map[string]any{
-				{
-					KeyTime:    "2006-01-02T15:04:05.000Z",
-					KeyLevel:   "INFO",
-					KeyMessage: "This is\na multiline message",
+			{
+				name: "Leaving two groups at once",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  g:
+    h:
+      a: x
+  b: y
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"g": map[string]any{
+								"h": map[string]any{
+									"a": "x",
+								},
+							},
+							"b": "y",
+						},
+					},
 				},
 			},
-			wantErr: false,
-		},
-		{
-			name:    "Empty input",
-			r:       strings.NewReader(""),
-			want:    []map[string]any{},
-			wantErr: false,
-		},
-		{
-			name:    "Invalid input",
-			r:       strings.NewReader("invalid input"),
-			wantErr: true,
-			assertErr: func(t assert.TestingT, err error, args ...any) bool {
-				return assert.ErrorIs(t, err, ErrInvalidFormat)
-			},
-		},
-		{
-			name: "Empty group",
-			r: strings.NewReader(`2006-01-02T15:04:05.000Z [INFO ] message
+			{
+				name: "Same key inside and outside group",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  a: x
   g:
-    a: x
-    h:
+    a: y
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"a": "x",
+							"g": map[string]any{
+								"a": "y",
+							},
+						},
+					},
+				},
+			},
+			{
+				name: "Indent of one space",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+ g:
+  a: x
+ b: y
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"g": map[string]any{
+								"a": "x",
+							},
+							"b": "y",
+						},
+					},
+				},
+			},
+
+			// Records and input
+			{
+				name: "Empty input",
+				r:    strings.NewReader(""),
+				want: []map[string]any{},
+			},
+			{
+				name: "Multiple records",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] info
+2027-01-01T00:00:01.000Z [ERROR] error
+`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "info",
+					},
+					{
+						parser.KeyTime:    "2027-01-01T00:00:01.000Z",
+						parser.KeyLevel:   "ERROR",
+						parser.KeyMessage: "error",
+					},
+				},
+			},
+			{
+				name: "Attributes do not leak between records",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] first
+  a: x
+2026-12-31T15:00:00.000Z [INFO ] second
   b: y
 `),
-			wantErr: true,
-			assertErr: func(t assert.TestingT, err error, args ...any) bool {
-				return assert.ErrorIs(t, err, ErrInvalidFormat)
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "first",
+						parser.KeyAttrs: map[string]any{
+							"a": "x",
+						},
+					},
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "second",
+						parser.KeyAttrs: map[string]any{
+							"b": "y",
+						},
+					},
+				},
 			},
-		},
-		{
-			name: "Unexpected line",
-			r: strings.NewReader(`2006-01-02T15:04:05.000Z [DEBUG] message
+			{
+				name: "Message without newline at end",
+				r:    strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+					},
+				},
+			},
+			{
+				name: "Attribute without newline at end",
+				r: strings.NewReader(`2026-12-31T15:00:00.000Z [INFO ] message
+  a: x`),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: "message",
+						parser.KeyAttrs: map[string]any{
+							"a": "x",
+						},
+					},
+				},
+			},
+			{
+				name: "Lines longer than buffer",
+				r:    strings.NewReader("2026-12-31T15:00:00.000Z [INFO ] " + long + "\n  a: " + long + "\n"),
+				want: []map[string]any{
+					{
+						parser.KeyTime:    "2026-12-31T15:00:00.000Z",
+						parser.KeyLevel:   "INFO",
+						parser.KeyMessage: long,
+						parser.KeyAttrs: map[string]any{
+							"a": long,
+						},
+					},
+				},
+			},
+		}
+		for i, tt := range tests {
+			t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
+				got, gotErr := parser.Parse(tt.r)
+				require.NoError(t, gotErr)
+				require.Equal(t, tt.want, got)
+			})
+		}
+	})
+
+	t.Run("Invalid format", func(t *testing.T) {
+		tests := []struct {
+			name string // description of this test case
+			// Named input parameters for target function.
+			r        io.Reader
+			wantLine int // line number reported in the error
+		}{
+			// Header
+			{
+				name: "Invalid header",
+				r: strings.NewReader(`invalid
+`),
+				wantLine: 1,
+			},
+			{
+				name: "Unknown level",
+				r: strings.NewReader(`[TRACE] message
+`),
+				wantLine: 1,
+			},
+			{
+				name: "Starts with attribute",
+				r: strings.NewReader(`  a: x
+`),
+				wantLine: 1,
+			},
+
+			// Message
+			{
+				name: "Uneven message indentation",
+				r: strings.NewReader(`[INFO ] line1
+  | line2
+    | line3
+`),
+				wantLine: 3,
+			},
+
+			// Attributes
+			{
+				name: "Unexpected attribute line",
+				r: strings.NewReader(`[INFO ] message
+  a: x
+  invalid
+`),
+				wantLine: 3,
+			},
+			{
+				name: "Text without key",
+				r: strings.NewReader(`[INFO ] message
+  a: x
+  | text
+`),
+				wantLine: 3,
+			},
+			{
+				name: "Invalid escape in attribute key",
+				r: strings.NewReader(`[INFO ] message
+  a: x
+  "b\q": y
+`),
+				wantLine: 3,
+			},
+			{
+				name: "Too deep after attribute",
+				r: strings.NewReader(`[INFO ] message
+  a: x
+    b: y
+`),
+				wantLine: 3,
+			},
+
+			// Groups
+			{
+				name: "Key only at end",
+				r: strings.NewReader(`[INFO ] message
+  g:
+`),
+				wantLine: 2,
+			},
+			{
+				name: "Empty group",
+				r: strings.NewReader(`[INFO ] message
+  g:
+  a: x
+`),
+				wantLine: 3,
+			},
+			{
+				name: "Invalid escape in group key",
+				r: strings.NewReader(`[INFO ] message
+  "g\q":
+    a: x
+`),
+				wantLine: 2,
+			},
+			{
+				name: "Dedent to unknown depth",
+				r: strings.NewReader(`[INFO ] message
+  g:
+      a: x
+    b: y
+`),
+				wantLine: 4,
+			},
+
+			// Records and input
+			{
+				name: "Blank line between records",
+				r: strings.NewReader(`[INFO ] first
+
+[INFO ] second
+`),
+				wantLine: 2,
+			},
+			{
+				name: "Error in later record",
+				r: strings.NewReader(`[INFO ] first
   a: x
   b: y
-  unexpected line
+[INFO ] second
+invalid
 `),
-			wantErr: true,
-			assertErr: func(t assert.TestingT, err error, args ...any) bool {
-				return assert.ErrorIs(t, err, ErrInvalidFormat)
+				wantLine: 5,
 			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, gotErr := Parse(tt.r)
-			if tt.wantErr {
-				require.Error(t, gotErr)
-				t.Logf("Actual error: %v\n", gotErr)
-				tt.assertErr(t, gotErr)
-				return
-			}
-			require.NoError(t, gotErr)
+		}
+		for i, tt := range tests {
+			t.Run(fmt.Sprintf("%02d. %s", i+1, tt.name), func(t *testing.T) {
+				got, gotErr := parser.Parse(tt.r)
+				require.ErrorIs(t, gotErr, parser.ErrInvalidFormat)
+				t.Logf("Actual error: %v", gotErr)
 
-			assert.Equal(t, tt.want, got)
-		})
-	}
+				require.ErrorContains(t, gotErr, fmt.Sprintf("line %d:", tt.wantLine))
+				require.Nil(t, got)
+			})
+		}
+	})
+
+	t.Run("Read error", func(t *testing.T) {
+		errRead := errors.New("read error")
+		r := io.MultiReader(strings.NewReader("[INFO ] message\n"), iotest.ErrReader(errRead))
+
+		_, gotErr := parser.Parse(r)
+		t.Logf("Actual error: %v", gotErr)
+		require.ErrorIs(t, gotErr, errRead)
+	})
 }
