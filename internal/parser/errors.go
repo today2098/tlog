@@ -1,38 +1,35 @@
 package parser
 
-import (
-	"errors"
-	"fmt"
-)
+import "fmt"
 
-// ErrInvalidFormat indicates that the input is not valid tlog output.
-var ErrInvalidFormat = errors.New("invalid format")
-
-// ParseError represents an error that occurred while parsing tlog output.
-// It includes the underlying error, a message, the line number, and the
-// raw data.
-type ParseError struct {
-	err     error
+// Error represents an error that occurred while parsing tlog output.
+// It includes the underlying error if any, a message, the line number,
+// and the raw data.
+type Error struct {
 	Message string
+	cause   error
 	Line    int
 	data    []byte
 }
 
-var _ error = (*ParseError)(nil)
+var _ error = (*Error)(nil)
 
-func newParseError(err error, msg string, line int, data []byte) *ParseError {
-	return &ParseError{
-		err:     err,
+func newError(msg string, cause error, line int, data []byte) *Error {
+	return &Error{
 		Message: msg,
+		cause:   cause,
 		Line:    line,
 		data:    data,
 	}
 }
 
-func (e *ParseError) Error() string {
-	return fmt.Sprintf("%v: %s: line %d: %q", e.err, e.Message, e.Line, e.data)
+func (e *Error) Error() string {
+	if e.cause == nil {
+		return fmt.Sprintf("%s: line %d: %q", e.Message, e.Line, e.data)
+	}
+	return fmt.Sprintf("%s: %v: line %d: %q", e.Message, e.cause, e.Line, e.data)
 }
 
-func (e *ParseError) Unwrap() error {
-	return e.err
+func (e *Error) Unwrap() error {
+	return e.cause
 }

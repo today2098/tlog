@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -561,27 +562,39 @@ func TestParse(t *testing.T) {
 		tests := []struct {
 			name string // description of this test case
 			// Named input parameters for target function.
-			r        io.Reader
-			wantLine int // line number reported in the error
+			r         io.Reader
+			assertErr func(t *testing.T, err error)
 		}{
 			// Header
 			{
 				name: "Invalid header",
 				r: strings.NewReader(`invalid
 `),
-				wantLine: 1,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 1, pe.Line)
+				},
 			},
 			{
 				name: "Unknown level",
 				r: strings.NewReader(`[TRACE] message
 `),
-				wantLine: 1,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 1, pe.Line)
+				},
 			},
 			{
 				name: "Starts with attribute",
 				r: strings.NewReader(`  a: x
 `),
-				wantLine: 1,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 1, pe.Line)
+				},
 			},
 
 			// Message
@@ -591,7 +604,11 @@ func TestParse(t *testing.T) {
   | line2
     | line3
 `),
-				wantLine: 3,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 3, pe.Line)
+				},
 			},
 
 			// Attributes
@@ -601,7 +618,11 @@ func TestParse(t *testing.T) {
   a: x
   invalid
 `),
-				wantLine: 3,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 3, pe.Line)
+				},
 			},
 			{
 				name: "Text without key",
@@ -609,7 +630,11 @@ func TestParse(t *testing.T) {
   a: x
   | text
 `),
-				wantLine: 3,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 3, pe.Line)
+				},
 			},
 			{
 				name: "Invalid escape in attribute key",
@@ -617,7 +642,15 @@ func TestParse(t *testing.T) {
   a: x
   "b\q": y
 `),
-				wantLine: 3,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 3, pe.Line)
+
+					cause := errors.Unwrap(err)
+					require.Error(t, cause)
+					assert.ErrorIs(t, cause, strconv.ErrSyntax)
+				},
 			},
 			{
 				name: "Too deep after attribute",
@@ -625,7 +658,11 @@ func TestParse(t *testing.T) {
   a: x
     b: y
 `),
-				wantLine: 3,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 3, pe.Line)
+				},
 			},
 
 			// Groups
@@ -634,7 +671,11 @@ func TestParse(t *testing.T) {
 				r: strings.NewReader(`[INFO ] message
   g:
 `),
-				wantLine: 2,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 2, pe.Line)
+				},
 			},
 			{
 				name: "Empty group",
@@ -642,7 +683,11 @@ func TestParse(t *testing.T) {
   g:
   a: x
 `),
-				wantLine: 3,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 3, pe.Line)
+				},
 			},
 			{
 				name: "Invalid escape in group key",
@@ -650,7 +695,15 @@ func TestParse(t *testing.T) {
   "g\q":
     a: x
 `),
-				wantLine: 2,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 2, pe.Line)
+
+					cause := errors.Unwrap(err)
+					require.Error(t, cause)
+					assert.ErrorIs(t, cause, strconv.ErrSyntax)
+				},
 			},
 			{
 				name: "Dedent to unknown depth",
@@ -659,7 +712,11 @@ func TestParse(t *testing.T) {
       a: x
     b: y
 `),
-				wantLine: 4,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 4, pe.Line)
+				},
 			},
 
 			// Records and input
@@ -669,7 +726,11 @@ func TestParse(t *testing.T) {
 
 [INFO ] second
 `),
-				wantLine: 2,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 2, pe.Line)
+				},
 			},
 			{
 				name: "Error in later record",
@@ -679,7 +740,11 @@ func TestParse(t *testing.T) {
 [INFO ] second
 invalid
 `),
-				wantLine: 5,
+				assertErr: func(t *testing.T, err error) {
+					var pe *parser.Error
+					require.ErrorAs(t, err, &pe)
+					assert.Equal(t, 5, pe.Line)
+				},
 			},
 		}
 		for i, tt := range tests {
@@ -688,11 +753,7 @@ invalid
 
 				require.Error(t, gotErr)
 				t.Logf("Actual error: %v", gotErr)
-				assert.ErrorIs(t, gotErr, parser.ErrInvalidFormat)
-
-				var pe *parser.ParseError
-				require.ErrorAs(t, gotErr, &pe)
-				require.Equal(t, tt.wantLine, pe.Line)
+				tt.assertErr(t, gotErr)
 			})
 		}
 	})
@@ -704,6 +765,6 @@ invalid
 		_, gotErr := parser.Parse(r)
 
 		t.Logf("Actual error: %v", gotErr)
-		require.ErrorIs(t, gotErr, errRead)
+		assert.ErrorIs(t, gotErr, errRead)
 	})
 }
